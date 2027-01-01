@@ -1,5 +1,5 @@
 {
-const VER = 8;
+const VER = 9;
 if (window.APPV !== VER) {   // pagina și scriptul sunt din versiuni diferite (cache): o singură reîncărcare curată
   let t = 0; try { t = +sessionStorage.getItem('amestec') || 0; sessionStorage.setItem('amestec', t + 1); } catch { t = 1; }
   if (t < 1) { location.replace(location.pathname + '?r=' + Date.now()); throw Error('versiuni amestecate'); }
@@ -213,7 +213,7 @@ function calc(ask = true) {
 const home3 = () => C().home || C().poly[0], cota = () => demState === 'ok' ? Dem.get(...home3()) : null;
 function scene() {
   if (ms.length) return sceneM();
-  const z = cota(); $('n3').textContent = z == null ? (demState === 'load' ? 'Se încarcă relieful…' : 'Fără relief: cotele au nevoie de internet.') : C().home ? 'Relief și clădiri orientative. Copacii, stâlpii și cablurile nu apar.' : 'Pune punctul de decolare: acum înălțimile sunt socotite de la primul colț al terenului.';
+  const z = cota(); $('n3').textContent = z == null ? (demState === 'load' ? 'Se încarcă relieful…' : 'Fără relief: cotele au nevoie de internet.') : C().home ? 'Clădirile portocalii nu au înălțime în hartă și pot fi mult mai înalte. Copacii, stâlpii și cablurile nu apar.' : 'Pune punctul de decolare: acum înălțimile sunt socotite de la primul colț al terenului.';
   return View3d.build(plan, C().poly, home3(), z, Dem.get, COL);
 }
 async function open3() {
@@ -299,7 +299,7 @@ function showM() {
 }
 function sceneM() {
   const z = mDem === 'ok' ? Dem.get(...mFirst()) : null, no = seen().some(m => m.noH);
-  $('n3').textContent = z == null ? (mDem === 'load' ? 'Se încarcă relieful…' : 'Fără relief: cotele au nevoie de internet.') : (no ? 'Atenție: punctele fără înălțime în fișier apar lipite de sol. ' : '') + (mHome ? 'Înălțimile sunt socotite de la punctul D.' : 'Decolarea nu e pusă: înălțimile sunt socotite de la solul de sub primul punct.') + ' Conturul alb arată încotro privește camera. Un deget mută harta, două o rotesc și o înclină. Clădirile sunt orientative.';
+  $('n3').textContent = z == null ? (mDem === 'load' ? 'Se încarcă relieful…' : 'Fără relief: cotele au nevoie de internet.') : (no ? 'Atenție: punctele fără înălțime în fișier apar lipite de sol. ' : '') + (mHome ? 'Înălțimile sunt socotite de la punctul D.' : 'Decolarea nu e pusă: înălțimile sunt socotite de la solul de sub primul punct.') + ' Conturul alb arată încotro privește camera. Un deget mută harta, două o rotesc și o înclină. Clădirile portocalii nu au înălțime în hartă și pot fi mult mai înalte.';
   return View3d.missions(seen(), mHome, z, Dem.get);
 }
 $('m3').onclick = open3; $('mall').onclick = () => closeM();

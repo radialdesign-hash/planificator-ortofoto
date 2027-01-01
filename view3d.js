@@ -95,7 +95,8 @@ const View3d = (() => {
           { id: 'contur', type: 'fill', source: 'geo', filter: ['==', ['get', 't'], 'contur'], paint: { 'fill-color': '#1240e0', 'fill-opacity': .18 } },
           { id: 'margine', type: 'line', source: 'geo', filter: ['==', ['get', 't'], 'contur'], paint: { 'line-color': '#fff', 'line-width': 3 } },
           { id: 'umbra', type: 'line', source: 'geo', filter: ['==', ['get', 't'], 'umbra'], paint: { 'line-color': '#000', 'line-width': 2, 'line-opacity': .35 } },
-          { id: 'cladiri', type: 'fill-extrusion', source: 'osm', 'source-layer': 'building', minzoom: 14, filter: ['!=', ['get', 'hide_3d'], true], paint: { 'fill-extrusion-color': '#e8e2d8', 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 5], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': .88 } }
+          // OpenMapTiles pune 5 m când clădirea nu are nici înălțime, nici etaje: portocaliu, ca să nu pară joasă cu adevărat.
+          { id: 'cladiri', type: 'fill-extrusion', source: 'osm', 'source-layer': 'building', minzoom: 14, filter: ['!=', ['get', 'hide_3d'], true], paint: { 'fill-extrusion-color': ['case', ['==', ['coalesce', ['get', 'render_height'], 5], 5], '#ff9a2e', '#e8e2d8'], 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 5], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': .88 } }
         ]
       }
     });
