@@ -1,9 +1,10 @@
 /* Scrie misiunea în dialectul WPML folosit de DJI Fly: două fișiere, spațiul de nume uav.com. */
 const Kmz = (() => {
+  const DR = typeof module !== 'undefined' ? require('./drona.js') : Drona;
   const esc = s => String(s).replace(/[\u0000-\u001f\u007f]/g, '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const t = (k, v) => `<wpml:${k}>${v}</wpml:${k}>`, n1 = v => (Math.round(v * 10) / 10).toFixed(1);
   const CFG = v => t('missionConfig', t('flyToWaylineMode', 'safely') + t('finishAction', 'goHome') + t('exitOnRCLost', 'executeLostAction') +
-    t('executeRCLostAction', 'goBack') + t('globalTransitionalSpeed', n1(Math.min(v, 5))) + t('droneInfo', t('droneEnumValue', 68) + t('droneSubEnumValue', 0)));
+    t('executeRCLostAction', 'goBack') + t('globalTransitionalSpeed', n1(Math.min(v, 5))) + t('droneInfo', t('droneEnumValue', DR.wpml.enum) + t('droneSubEnumValue', DR.wpml.sub)));
   const ACT = {
     gimbal: p => ['gimbalRotate', t('gimbalHeadingYawBase', 'aircraft') + t('gimbalRotateMode', 'absoluteAngle') + t('gimbalPitchRotateEnable', 1) + t('gimbalPitchRotateAngle', p) +
       t('gimbalRollRotateEnable', 0) + t('gimbalRollRotateAngle', 0) + t('gimbalYawRotateEnable', 0) + t('gimbalYawRotateAngle', 0) + t('gimbalRotateTimeEnable', 0) + t('gimbalRotateTime', 0) + t('payloadPositionIndex', 0)],

@@ -33,5 +33,6 @@ const inside = (q, p) => { let c = false; for (let i = 0, j = q.length - 1; i < 
   for (const mode of ['through', 'stop', 'interval']) { const p = Plan.make(q, { ...B, mode, cross: true }, q[0], null); const b = await Kmz.zip(Kmz.xml({ name: 'Teren <"ș&', pts: p.parts[0].pts, speed: p.speed, mode, now: 1767000000000 })); fs.writeFileSync(`/tmp/out/${mode}.kmz`, Buffer.from(await b.arrayBuffer())); }
   { const k = Kmz.xml({ name: 'x', pts: s.parts[0].pts, speed: 2, mode: 'stop', now: 1 }), C = require('../citeste.js'), u = await C.unzip(await (await Kmz.zip(k)).arrayBuffer()); A.deepEqual(u, k); await A.rejects(C.unzip(new ArrayBuffer(40)));
     const c = C.cone(90, 0, 10)[4], d = C.cone(139, -90, 10); A(Math.abs(c[0] - 10) < 1e-9 && Math.abs(c[1]) < 1e-9 && Math.abs(d[4][2] + 10) < 1e-9); }
+  { const D = require('../drona.js'); for (const mp of [12, 48]) for (const h of [10, 57.4, 120]) { A(Math.abs(D.h(D.gsd(h, mp), mp) - h) < 1e-9); } A(Math.abs(D.gsd(100, 12) / D.gsd(100, 48) - 2) < 1e-9); A(Math.abs(Plan.make(q, { ...B, obst: 5 }, q[0], null).gsd - D.gsd(50, 12)) < 1e-9); }
   console.log('OK');
 })().catch(e => { console.error(e); process.exit(1); });

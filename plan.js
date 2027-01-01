@@ -3,10 +3,9 @@
    Alte tipuri de misiune (obiect de arhitectură, light painting) pot produce
    aceleași părți și folosesc apoi neschimbat kmz.js. */
 const Plan = (() => {
-  // Mini 4 Pro, obiectiv 24 mm echivalent: FOV diagonal 82,1°, cadru 4:3.
-  const DIAG = 2 * Math.tan(82.1 / 2 * Math.PI / 180);
-  const CAM = { across: DIAG * 0.8, along: DIAG * 0.6, px: { 12: 4032, 48: 8064 }, interval: { 12: 2, 48: 5 } };
-  const MAX_POINTS = 200, MAX_H = 120, VMIN = 0.5, VMAX = 10, ACC = 2, HOVER = 1, CLIMB = 3;
+  const DR = typeof module !== 'undefined' ? require('./drona.js') : Drona;
+  const CAM = { across: DR.lat, along: DR.lung, px: DR.px, interval: DR.interval };
+  const MAX_POINTS = DR.puncte, MAX_H = DR.inaltime[1], VMIN = 0.5, VMAX = DR.viteza[1], ACC = 2, HOVER = 1, CLIMB = 3;
   const rad = Math.PI / 180;
 
   function frame(poly) {
@@ -71,7 +70,7 @@ const Plan = (() => {
     const minT = CAM.interval[o.mp], T = o.mode === 'interval' ? +o.interval : minT + 0.5;
     if (o.mode === 'interval' && T < minT) stop.push(`La ${o.mp} MP intervalul minim din DJI Fly este de ${minT} s.`);
     const vcam = step / T, v = Math.max(VMIN, Math.floor((o.mode === 'interval' ? vcam : o.mode === 'stop' ? o.speed : Math.min(vcam, o.speed)) * 10) / 10);
-    if (o.mode === 'interval' && vcam > VMAX) stop.push('Viteza cerută de interval trece de 10 m/s. Alege un interval mai lung.');
+    if (o.mode === 'interval' && vcam > VMAX) stop.push(`Viteza cerută de interval trece de ${VMAX} m/s. Alege un interval mai lung.`);
     if (vcam < VMIN && o.mode !== 'stop') stop.push('Pozele ar fi prea dese pentru cameră. Mărește înălțimea sau micșorează suprapunerea frontală.');
     const angle = o.angle == null ? bestAngle(q) : +o.angle;
     const to = takeoff && f.to(takeoff), home = to || q[0];
@@ -142,7 +141,7 @@ const Plan = (() => {
     if (o.front < 70 || o.side < 60) warn.push('Suprapunere mică pentru reconstrucție. Recomandat: cel puțin 75% frontal și 65% lateral.');
     if (o.mode === 'through' && vcam < o.speed - 0.05) warn.push(`Viteza este limitată la ${v} m/s, ca aparatul să aibă ${T} s între poze.`);
     const photos = parts.reduce((s, p) => s + p.photos, 0);
-    return { stop, warn, parts, angle, area: A, gsd, step, gap, across, along, speed: v, T, photos, lines: route.length, far, follow,
+    return { stop, warn, parts, angle, area: A, gsd, vcam, step, gap, across, along, speed: v, T, photos, lines: route.length, far, follow,
       time: parts.reduce((s, p) => s + p.time, 0), dist: parts.reduce((s, p) => s + p.dist, 0), top, low,
       relief: isFinite(zmin) ? [zmin, zmax] : null, agl: isFinite(loAgl) ? [loAgl, hiAgl] : null,
       shutter: o.mode === 'stop' ? 0 : v / (gsd / 100) };

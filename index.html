@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ortofoto">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
-<link rel="stylesheet" href="vendor/leaflet.css?v=6">
+<link rel="stylesheet" href="vendor/leaflet.css?v=7">
 <script>
 /* Diagnostic: pornește înaintea aplicației, ca să arate o eroare și când restul paginii nu merge. */
-var APPV = 6, APP_OK = false, DG = { err: '', last: '' };
+var APPV = 7, APP_OK = false, DG = { err: '', last: '' };
 DG.show = function () { var e = document.getElementById('dg'); if (e) e.textContent = 'Versiunea ' + APPV + '. Ultima atingere: ' + (DG.last || 'niciuna') + '. Erori: ' + (DG.err || 'niciuna') + '.'; };
 DG.fail = function (m) { DG.err = String(m).slice(0, 160); DG.show(); };
 DG.clean = async function () { try { for (var r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (var k of await caches.keys()) if (/^app-/.test(k)) await caches.delete(k); } catch (e) { } location.replace(location.pathname + '?r=' + Date.now()); };
@@ -48,6 +48,10 @@ details{border-top:1px solid var(--line);padding:4px 0}summary{min-height:44px;d
 #v3{position:absolute;inset:0;z-index:900;background:#8b9480}#v3[hidden]{display:none}#v3map{position:absolute;inset:0;color:#10151c}#n3{position:absolute;left:12px;bottom:34px;max-width:min(400px,calc(100% - 80px));margin:0;padding:8px 12px;border-radius:8px;background:var(--bg);font-size:14px;z-index:2}#n3:empty{display:none}#v3map .maplibregl-ctrl button{min-height:0;width:44px;height:44px;border:0;padding:0}
 .viz #draw,.viz #undo,.viz #delv,#plan[hidden],#mis[hidden]{display:none}#mlist small{display:block}#mlist strong{overflow-wrap:anywhere;line-height:1.25;display:block}
 #map,#v3map{-webkit-touch-callout:none;touch-action:none}#dead{position:absolute;z-index:950;left:12px;right:12px;top:130px}#dead[hidden]{display:none}#draw.look{outline:4px solid #ffe100;outline-offset:2px}
+.num{display:flex;flex-wrap:wrap;gap:6px 10px;margin:14px 0}.num>span:first-child{flex:1 1 calc(100% - 150px)}.num>.v{flex:none}.num>button{flex:none;width:44px;padding:0;font-size:22px}.num>input[type=range]{flex:1 1 100px;width:auto}
+.v{display:flex;align-items:center;gap:6px}.v input.n{width:82px!important;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;font-size:18px}.v small{min-width:42px}
+#quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}#quick label{font-size:13px;color:var(--soft)}#quick input{display:block;min-height:54px!important;font-size:24px;font-weight:700;text-align:center;padding:4px;color:var(--ink);font-variant-numeric:tabular-nums;border-width:2px!important}#quick input:disabled{opacity:.5}
+#qn{margin:8px 0 12px;padding:10px 12px;border-radius:8px;background:var(--warnbg);font-size:15px}#qn:empty{display:none}
 .gridtile{border:1px solid #8883;border-right:0;border-bottom:0}
 </style></head><body>
 <div id="mapbox"><div id="map" role="application" aria-label="Hartă"></div>
@@ -63,18 +67,20 @@ details{border-top:1px solid var(--line);padding:4px 0}summary{min-height:44px;d
 <p class="soft">Fișierele se citesc doar pe acest dispozitiv și nu sunt modificate.</p></section>
 <div id="plan">
 <div class="row"><input id="name" aria-label="Numele terenului" placeholder="Numele terenului" maxlength="40"></div>
+<div id="quick"></div><p id="qn" role="status"></p>
 <div id="out"></div>
 
 <h2>Zbor</h2>
-<label class="f">Înălțime față de decolare<output id="o_h"></output><input type="range" id="h" min="15" max="120" step="1"></label>
+<div class="f num" data-k="gsd"><span>Rezoluție la sol</span></div>
+<div class="f num" data-k="h"><span>Înălțime față de decolare</span></div>
 <label class="f">Fotografiere<select id="mode"><option value="through">Automat, din mers</option><option value="stop">Automat, cu oprire la fiecare punct</option><option value="interval">La interval, pornită de tine în DJI Fly</option></select></label>
-<label class="f" id="f_speed">Viteză maximă<output id="o_speed"></output><input type="range" id="speed" min="1" max="8" step="0.5"></label>
+<div class="f num" id="f_speed" data-k="speed"><span>Viteză maximă</span></div>
 <label class="f" id="f_interval">Interval între poze<select id="interval"><option value="2">2 s</option><option value="3">3 s</option><option value="5">5 s</option><option value="7">7 s</option></select></label>
 <label class="f">Cel mai înalt obstacol, în metri peste decolare<input id="obst" type="number" inputmode="decimal" min="0" max="200" placeholder="copaci, stâlpi, cabluri, clădiri"></label>
 
 <h2>Suprapunere</h2>
-<label class="f">Frontală<output id="o_front"></output><input type="range" id="front" min="60" max="90" step="1"></label>
-<label class="f">Laterală<output id="o_side"></output><input type="range" id="side" min="50" max="85" step="1"></label>
+<div class="f num" data-k="front"><span>Frontală</span></div>
+<div class="f num" data-k="side"><span>Laterală</span></div>
 <label class="ck"><input type="checkbox" id="cross">A doua trecere, încrucișată</label>
 <label class="ck"><input type="checkbox" id="margin">Depășește conturul, pentru margini curate</label>
 
@@ -84,11 +90,11 @@ details{border-top:1px solid var(--line);padding:4px 0}summary{min-height:44px;d
 
 <details><summary>Setări avansate</summary>
 <label class="ck"><input type="checkbox" id="auto">Direcție automată, cu cele mai puține linii</label>
-<label class="f" id="f_angle">Direcția liniilor față de nord<output id="o_angle"></output><input type="range" id="angle" min="0" max="179" step="1"></label>
-<label class="f">Înclinarea camerei<output id="o_pitch"></output><input type="range" id="pitch" min="-90" max="-60" step="1"></label>
-<label class="f" id="f_pitch2">Înclinarea la a doua trecere<output id="o_pitch2"></output><input type="range" id="pitch2" min="-90" max="-45" step="1"></label>
+<div class="f num" id="f_angle" data-k="angle"><span>Direcția liniilor față de nord</span></div>
+<div class="f num" data-k="pitch"><span>Înclinarea camerei</span></div>
+<div class="f num" id="f_pitch2" data-k="pitch2"><span>Înclinarea la a doua trecere</span></div>
 <label class="f">Rezoluția aleasă în DJI Fly<select id="mp"><option value="12">12 MP</option><option value="48">48 MP</option></select></label>
-<label class="f">Durata maximă pe baterie<output id="o_maxMin"></output><input type="range" id="maxMin" min="8" max="25" step="1"></label>
+<div class="f num" data-k="maxMin"><span>Durata maximă pe baterie</span></div>
 </details>
 <details id="d_co"><summary>Contur din coordonate sau fișier</summary>
 <p class="soft">Un punct pe linie, în ordinea conturului. Stereo 70 (Nord Est) sau latitudine și longitudine.</p>
@@ -109,5 +115,5 @@ details{border-top:1px solid var(--line);padding:4px 0}summary{min-height:44px;d
 <p class="soft" id="foot"></p>
 <p class="soft" id="dg"></p><button id="dgb">Reîncarcă aplicația</button>
 </main>
-<script src="vendor/leaflet.js?v=6"></script><script src="vendor/proj4.js?v=6"></script><script src="plan.js?v=6"></script><script src="kmz.js?v=6"></script><script src="view3d.js?v=6"></script><script src="citeste.js?v=6"></script><script src="app.js?v=6"></script>
+<script src="vendor/leaflet.js?v=7"></script><script src="vendor/proj4.js?v=7"></script><script src="drona.js?v=7"></script><script src="plan.js?v=7"></script><script src="kmz.js?v=7"></script><script src="view3d.js?v=7"></script><script src="citeste.js?v=7"></script><script src="app.js?v=7"></script>
 </body></html>

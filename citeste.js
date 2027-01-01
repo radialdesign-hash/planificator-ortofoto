@@ -1,5 +1,6 @@
 /* Citește misiuni KMZ (ale noastre, Litchi, DJI) doar în browser. O valoare care lipsește rămâne null, nu se presupune. */
 const Citeste = (() => {
+  const DR = typeof module !== 'undefined' ? require('./drona.js') : Drona;
   const MAX = 30e6;
   async function unzip(buf) {
     const b = new Uint8Array(buf), v = new DataView(buf), out = {}; if (b.length < 22 || b.length > MAX) throw Error('zip');
@@ -57,10 +58,10 @@ const Citeste = (() => {
     return { pts, pois: mode === 'start' ? pois : [], mode, noH: pts.filter(p => p.h == null).length, global: num(tpl, 'globalHeight'), photos: photosAt.size, interval, video, manual, more: folders.length > 1, noWay: !wk,
       time: num(root, 'duration') || null, dist: pts.reduce((s, p, i) => i ? s + Math.hypot(dist(pts[i - 1], p), (p.h ?? 0) - (pts[i - 1].h ?? 0)) : 0, 0) };
   }
-  /** Vârfurile câmpului vizual (24 mm, 4:3) la adâncimea D, în metri est, nord, sus față de dronă. Ultimul e axul. */
+  /** Vârfurile câmpului vizual (4:3) la adâncimea D, în metri est, nord, sus față de dronă. Ultimul e axul. */
   function cone(yaw, pitch, D) {
     const y = yaw * R, t = pitch * R, f = [Math.sin(y) * Math.cos(t), Math.cos(y) * Math.cos(t), Math.sin(t)], r = [Math.cos(y), -Math.sin(y), 0], u = [-Math.sin(y) * Math.sin(t), -Math.cos(y) * Math.sin(t), Math.cos(t)];
-    return [[-1, 1], [1, 1], [1, -1], [-1, -1], [0, 0]].map(([a, b]) => f.map((_, i) => D * (f[i] + a * .697 * r[i] + b * .523 * u[i])));
+    return [[-1, 1], [1, 1], [1, -1], [-1, -1], [0, 0]].map(([a, b]) => f.map((_, i) => D * (f[i] + a * DR.lat / 2 * r[i] + b * DR.lung / 2 * u[i])));
   }
   return { read, unzip, cone, dist };
 })();
