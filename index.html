@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ro"><head><meta charset="utf-8">
 <title>Planificator ortofoto</title>
-<meta name="claude:search" content="Planificator de zbor pentru ortofotoplan cu DJI Mini 4 Pro. Desenezi conturul terenului pe hartă sau lipești coordonate Stereo 70, alegi înălțimea și suprapunerea, iar pagina calculează liniile de zbor și scoate fișiere KMZ pentru DJI Fly. Hartă pe tot ecranul cu panou de setări alături; flight planner, mapping grid, waypoint mission generator.">
+<meta name="claude:search" content="Planificator de zbor pentru ortofotoplan cu DJI Mini 4 Pro. Desenezi conturul terenului pe hartă sau lipești coordonate Stereo 70, alegi înălțimea și suprapunerea, iar pagina calculează liniile de zbor, le arată în 3D peste relief și scoate fișiere KMZ pentru DJI Fly. Hartă pe tot ecranul cu panou de setări alături; flight planner, mapping grid, waypoint mission generator.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ortofoto">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
@@ -34,13 +34,14 @@ input[type=range]{width:100%;height:32px;accent-color:var(--acc);margin:0}input[
 details{border-top:1px solid var(--line);padding:4px 0}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}summary::after{content:"+";margin-left:auto;font-size:22px;font-weight:400}details[open]>summary::after{content:"–"}ol{padding-left:22px;margin:4px 0}li{margin:6px 0}a{color:var(--acc)}
 .leaflet-container{font:inherit}.leaflet-control-attribution{font-size:11px}
 .vx{border:3px solid #fff;background:#1240e0;border-radius:50%;box-shadow:0 0 3px #000}.vx.sel{background:#e3002b}.mid{border:2px solid #fff;background:#1240e099;border-radius:50%}.home{background:#e3002b;color:#fff;border:3px solid #fff;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:16px;box-shadow:0 0 4px #000}.me{background:#1a8cff;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 8px #1a8cff44}
+#v3{position:absolute;inset:0;z-index:900;background:#8b9480}#v3[hidden]{display:none}#v3map{position:absolute;inset:0;color:#10151c}#n3{position:absolute;left:12px;bottom:34px;max-width:min(400px,calc(100% - 80px));margin:0;padding:8px 12px;border-radius:8px;background:var(--bg);font-size:14px;z-index:2}#n3:empty{display:none}#v3map .maplibregl-ctrl button{min-height:0;width:44px;height:44px;border:0;padding:0}
 .gridtile{border:1px solid #8883;border-right:0;border-bottom:0}
 </style></head><body>
 <div id="mapbox"><div id="map" role="application" aria-label="Hartă"></div>
 <div class="tools">
 <form id="find"><input id="q" aria-label="Loc sau coordonate" placeholder="Loc sau coordonate" autocomplete="off"><button>Caută</button></form>
-<button id="draw" aria-pressed="false">Desenează</button><button id="home" aria-pressed="false">Decolare</button><button id="undo" disabled>Înapoi</button><button id="delv" hidden>Șterge punctul</button><button id="gps">Unde sunt</button><button id="fit">Tot terenul</button><button id="layer">Străzi</button>
-</div><div id="hint" role="status"></div></div>
+<button id="draw" aria-pressed="false">Desenează</button><button id="home" aria-pressed="false">Decolare</button><button id="undo" disabled>Înapoi</button><button id="delv" hidden>Șterge punctul</button><button id="gps">Unde sunt</button><button id="fit">Tot terenul</button><button id="layer">Străzi</button><button id="b3" disabled>3D</button>
+</div><div id="v3" hidden><div id="v3map" aria-label="Vedere 3D"></div><div class="tools"><button id="x3" class="pri">Înapoi la hartă</button><button id="fit3">Tot traseul</button></div><p id="n3"></p></div><div id="hint" role="status"></div></div>
 <main id="panel">
 <h1>Planificator ortofoto</h1>
 <div class="row"><input id="name" aria-label="Numele terenului" placeholder="Numele terenului" maxlength="40"></div>
@@ -88,5 +89,5 @@ details{border-top:1px solid var(--line);padding:4px 0}summary{min-height:44px;d
 <li>Verifică zonele UAS și avizele pentru locul respectiv.</li></ol></details>
 <p class="soft" id="foot"></p>
 </main>
-<script src="vendor/leaflet.js"></script><script src="vendor/proj4.js"></script><script src="plan.js"></script><script src="kmz.js"></script><script src="app.js"></script>
+<script src="vendor/leaflet.js"></script><script src="vendor/proj4.js"></script><script src="plan.js"></script><script src="kmz.js"></script><script src="view3d.js"></script><script src="app.js"></script>
 </body></html>
