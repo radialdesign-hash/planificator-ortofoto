@@ -1,6 +1,6 @@
 /* La fiecare publicare: crește V aici, ?v= și APPV în index.html și VER în app.js. */
 /* Aplicația și harta deja văzută rămân disponibile fără internet. */
-const V = 'app-9', T = 'harta-1', MAX = 4000;
+const V = 'app-10', T = 'harta-1', MAX = 4000;
 const APP = ['./', 'index.html', 'app.js', 'drona.js', 'plan.js', 'kmz.js', 'citeste.js', 'view3d.js', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/proj4.js', 'icon.png', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(APP.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V && x !== T).map(x => caches.delete(x)))).then(() => self.clients.claim())));

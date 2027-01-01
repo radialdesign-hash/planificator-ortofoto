@@ -1,5 +1,5 @@
 {
-const VER = 9;
+const VER = 10;
 if (window.APPV !== VER) {   // pagina și scriptul sunt din versiuni diferite (cache): o singură reîncărcare curată
   let t = 0; try { t = +sessionStorage.getItem('amestec') || 0; sessionStorage.setItem('amestec', t + 1); } catch { t = 1; }
   if (t < 1) { location.replace(location.pathname + '?r=' + Date.now()); throw Error('versiuni amestecate'); }
@@ -146,11 +146,39 @@ function form() {
   for (const k in BOX) for (const e of BOX[k]) { if (document.activeElement !== e) e.value = say(k, rd(val(k), NUM[k].d)); }
   $('qn').textContent = note;
   if (document.activeElement !== $('name')) $('name').value = C().name;
-  $('f_interval').hidden = $('ivTip').hidden = o.mode !== 'interval'; $('f_angle').hidden = o.auto; $('f_pitch2').hidden = !o.cross;
-  for (const k of ['f_interval', 'f_angle', 'f_pitch2']) $(k).style.display = $(k).hidden ? 'none' : '';
+  $('f_interval').hidden = $('ivTip').hidden = o.mode !== 'interval'; $('f_mode').hidden = o.mode === 'interval';
+  for (const e of $('interval').options) e.disabled = e.hidden = +e.value < Drona.interval[+o.mp]; $('f_angle').hidden = o.auto; $('f_pitch2').hidden = !o.cross;
+  for (const k of ['f_interval', 'f_mode', 'f_angle', 'f_pitch2']) $(k).style.display = $(k).hidden ? 'none' : '';
 }
-for (const k of IDS) if (!NUM[k]) $(k).addEventListener('input', e => { note = ''; C().o[k] = e.target.type === 'checkbox' ? e.target.checked : ['mode', 'obst'].includes(k) ? e.target.value : +e.target.value; form(); calc(); store(); });
+for (const k of IDS) if (!NUM[k]) $(k).addEventListener('input', e => { note = ''; C().o[k] = e.target.type === 'checkbox' ? e.target.checked : ['mode', 'obst'].includes(k) ? e.target.value : +e.target.value; if (k === 'mp') fixT(); form(); calc(); store(); });
 $('name').oninput = e => { C().name = e.target.value; store(); };
+
+/* Modul de fotografiere: la fiecare punct (pozele sunt în misiune, multe puncte) sau la interval (pornite de pilot, două puncte pe linie) */
+const bestT = (step, v) => { const L = Drona.intervale.filter(t => t >= Drona.interval[+C().o.mp]); return L.filter(t => v * t <= step + 1e-6).pop() ?? L[0]; };
+function fixT() { const m = Drona.interval[+C().o.mp]; if (C().o.interval < m) { C().o.interval = m; if (C().o.mode === 'interval') note = `La ${C().o.mp} MP, intervalul cel mai scurt din DJI Fly este de ${m} s. L-am pus pe acesta.`; } }
+function setMode(iv) {
+  const o = C().o; if (iv === (o.mode === 'interval')) return; note = '';
+  if (iv) { o.wp = o.mode; o.mode = 'interval'; if (plan?.step) o.interval = bestT(plan.step, +o.speed); fixT(); } else o.mode = o.wp || 'through';
+  form(); calc(); store();
+}
+$('interval').append(...Drona.intervale.map(t => el('option', { value: t, textContent: t + ' s' }))); $('m_wp').onclick = () => setMode(false); $('m_iv').onclick = () => setMode(true);
+const misN = n => n === 1 ? 'o misiune' : n + ' misiuni', ptN = n => n >= 20 && n % 100 < 20 && n % 100 > 0 || n < 20 ? `${ro(n)} puncte` : `${ro(n)} de puncte`;
+function modeBox(p) {
+  const o = C().o, iv = o.mode === 'interval', box = $('mbox'), rc = $('rc2'); box.textContent = rc.textContent = '';
+  $('m_wp').setAttribute('aria-pressed', !iv); $('m_iv').setAttribute('aria-pressed', iv); const say1 = (id, q) => { $(id).lastElementChild.textContent = q?.single ? `${ptN(q.single.pts)}, ${misN(q.parts.length)}` : ''; };
+  const other = p?.single ? Plan.make(C().poly, { ...opts(), mode: iv ? o.wp || 'through' : 'interval', interval: bestT(p.step, p.speed) }, C().home, demState === 'ok' ? Dem.get : null) : null, N = Drona.puncte;
+  say1('m_wp', iv ? other : p); say1('m_iv', iv ? p : other);
+  if (p?.single && !p.single.ok) {
+    const x = el('div', { className: 'msg warn' }, `Traseul are ${ptN(p.single.pts)}, iar DJI Fly acceptă cel mult ${N} pe misiune. L-am împărțit în ${misN(p.parts.length)}, fiecare sub limită. `);
+    if (!iv && other?.single && other.single.pts < p.single.pts) { const b = el('button', { textContent: 'Treci la interval' }); b.onclick = () => setMode(true); x.append(`La interval ar avea ${ptN(other.single.pts)}, în ${misN(other.parts.length)}.`, el('br'), b); }
+    else x.append(o.follow ? 'Pentru mai puține puncte, oprește urmărirea terenului sau zboară mai sus.' : 'Pentru mai puține puncte, zboară mai sus sau scade suprapunerea.'); box.append(x);
+  }
+  if (!p?.single) return;
+  if (p.single.ok && p.parts.length > 1) box.append(el('p', { className: 'soft', textContent: `Punctele încap într-o singură misiune. Împărțirea în ${p.parts.length} vine de la durata maximă aleasă, ${o.maxMin} min pe baterie.` }));
+  if (!iv) { rc.append(el('p', { className: 'soft', textContent: 'Pozele sunt scrise în misiune. DJI Fly le face singur, la fiecare punct.' })); return; }
+  const t = bestT(p.step, p.speed); if (+o.interval > t && p.speed * t <= p.step + 1e-6) { const b = el('button', { textContent: `Pune intervalul de ${t} s` }); b.onclick = () => { o.interval = t; form(); calc(); store(); }; box.append(el('div', { className: 'msg warn' }, `La ${ro(p.speed, 1)} m/s, intervalul de ${o.interval} s este prea lung pentru suprapunerea cerută. `, el('br'), b)); }
+  rc.append(el('ol', {}, ...[`Pe RC 2, înainte de start, alege Foto, apoi modul „Timed” (temporizat), cu intervalul de ${o.interval} s, ${o.mp} MP, format 4:3.`, `În misiune, verifică Global Speed: ${ro(p.speed, 1)} m/s.`, 'Apasă declanșatorul cel târziu când drona ajunge la primul punct. DJI Fly nu pornește singur pozele.', `Uită-te la contor: trebuie să crească la fiecare ${o.interval} s. ${p.parts.length > 1 ? 'Fiecare misiune' : 'Misiunea'} are circa ${p.parts.map(q => q.photos).join(', ')} de poze pe traseu.`, 'Oprește pozele după ultima linie.'].map(x => el('li', { textContent: x }))));
+}
 
 /* Timp de zbor: glisorul pe zone, etapele și viteza pentru un singur zbor */
 const expo = s => Math.max(100, Math.ceil(s / .5 / 50) * 50), ZN = ['Verde', 'Galben', 'Roșu'], ms1 = s => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`, zoneOf = m => m <= Drona.zone[0] ? 0 : m <= Drona.zone[1] ? 1 : 2;
@@ -171,7 +199,7 @@ function timeBox(p) {
     const e = q.e, rows = [['Decolare și urcare', e.urcare], ['Drum până la primul punct', e.drum], ['Linii de fotografiere', e.linii], ['Viraje între linii', e.viraje], ...(e.opriri ? [['Opriri la poze', e.opriri]] : []), ['Întoarcere', e.retur], ['Coborâre și aterizare', e.aterizare], ['Total', q.time], [`Rămas până la ${ro(b * k)} min`, Math.max(0, b * k * 60 - q.time)]];
     if (T.length > 1) st.append(el('tr', {}, el('th', { colSpan: 2, textContent: `Zborul ${i + 1}` }))); rows.forEach(([n, v]) => st.append(el('tr', { className: n === 'Total' ? 'tot' : '' }, el('td', { textContent: n }), el('td', { textContent: ms1(v) }))));
   });
-  if (!s.ok) { tb.append(el('tr', {}, el('td', { textContent: `Traseul are ${s.pts} puncte, iar DJI Fly acceptă ${Drona.puncte} pe misiune. Pentru un singur zbor, zboară mai sus, scade suprapunerea sau alege fotografierea la interval, care cere doar două puncte pe linie.` }))); return; }
+  if (!s.ok) { tb.append(el('tr', {}, el('td', { textContent: `Traseul are ${s.pts} puncte, iar DJI Fly acceptă ${Drona.puncte} pe misiune. Pentru un singur zbor, zboară mai sus${o.mode === 'interval' ? '' : ', alege fotografierea la interval'} sau scade suprapunerea.` }))); return; }
   tb.append(el('tr', {}, ...['Zona', 'm/s', 'Suprapunere', 'Expunere', ''].map(x => el('th', { textContent: x }))));
   s.zone.forEach((q, i) => { const low = q && q.front < C().o.front - .5, c = el('td', { textContent: q ? Math.max(0, Math.round(q.front)) + '%' : '' }); if (low) c.className = 'low';
     tb.append(el('tr', {}, el('td', {}, el('i', { className: 'z' + i }), ZN[i], el('br'), `${Drona.zone[i]} min`), ...(q ? [el('td', { textContent: ro(q.v, 1) }), c, el('td', { textContent: q.shutter ? `1/${expo(q.shutter)} s` : 'orice' }), el('td', {}, T.length === 1 && q.now ? 'încape' : el('button', { textContent: 'Pune', onclick: () => set(q.v, Drona.zone[i]) }))] : [el('td', { colSpan: 4, textContent: `nu încape nici la ${Drona.viteza[1]} m/s` })]))); });
@@ -181,7 +209,7 @@ function timeBox(p) {
 const mm = s => s < 90 ? Math.round(s) + ' s' : Math.round(s / 60) + ' min';
 function calc(ask = true) {
   if (ask) askDem(); route.clearLayers(); plan = null; const P = C().poly, out = $('out'); out.textContent = '';
-  if (P.length < 3) { timeBox(null); if (!$('v3').hidden) close3(); out.append(el('p', { className: 'soft', textContent: 'Desenează terenul pe hartă sau introdu coordonatele lui. Calculele apar aici.' })); const b = el('button', { textContent: 'Arată un exemplu' }); b.onclick = () => { C().name = 'Exemplu'; C().home = [44.50790, 26.07300]; $('name').value = 'Exemplu'; setPoly([[44.50935, 26.07265], [44.50960, 26.07460], [44.50830, 26.07500], [44.50800, 26.07310]]); }; if (!P.length) out.append(b); $('reliefTxt').textContent = ''; return; }
+  if (P.length < 3) { timeBox(null); modeBox(null); if (!$('v3').hidden) close3(); out.append(el('p', { className: 'soft', textContent: 'Desenează terenul pe hartă sau introdu coordonatele lui. Calculele apar aici.' })); const b = el('button', { textContent: 'Arată un exemplu' }); b.onclick = () => { C().name = 'Exemplu'; C().home = [44.50790, 26.07300]; $('name').value = 'Exemplu'; setPoly([[44.50935, 26.07265], [44.50960, 26.07460], [44.50830, 26.07500], [44.50800, 26.07310]]); }; if (!P.length) out.append(b); $('reliefTxt').textContent = ''; return; }
   const dem = demState === 'ok' ? Dem.get : null; plan = Plan.make(P, opts(), C().home, dem); const p = plan;
   if (p.gsd) {
     const n = (v, t) => el('div', {}, el('b', { textContent: v }), el('span', { textContent: t }));
@@ -199,7 +227,7 @@ function calc(ask = true) {
     out.append(el('div', { className: 'part' }, sw, el('div', {}, el('strong', { textContent: p.parts.length > 1 ? `Misiunea ${i + 1}` : 'Misiunea' }), el('br'), el('small', { textContent: `${q.pts.length} puncte, ${q.photos} poze, ${mm(q.time)}` })), b));
   });
   if (canSend && p.parts.length > 1) { const a = el('button', { className: 'pri', textContent: `Trimite toate cele ${p.parts.length} misiuni`, disabled: p.stop.length > 0 }); a.style.width = '100%'; a.onclick = () => send(p.parts.map((q, i) => [q, p, i])); out.append(a); }
-  timeBox(p); if (!$('v3').hidden && !ms.length) p.parts.length ? View3d.update(scene()) : close3();
+  timeBox(p); modeBox(p); if (!$('v3').hidden && !ms.length) p.parts.length ? View3d.update(scene()) : close3();
   if (p.parts.length) {
     const g = el('button', { textContent: 'Fișier pentru Google Earth' }), v = el('button', { textContent: 'Vezi în 3D' }); v.onclick = open3; g.onclick = () => { const nm = fileName(); give(new Blob([View3d.kml(nm, plan, C().poly, home3(), cota(), COL)], { type: 'application/vnd.google-earth.kml+xml' }), nm + '_3D.kml'); };
     const r3 = el('div', { className: 'row' }, v, g); r3.style.margin = '6px 0 10px'; out.append(r3);

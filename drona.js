@@ -1,8 +1,9 @@
 /* Tot ce depinde de dronă stă aici. Pentru altă dronă: încă un profil în DRONE; selecția din interfață nu există încă.
-   fov: unghiul pe diagonală la cadrul 4:3; px: lățimea pozei pe mod (MP); interval: pauza minimă între poze, s. */
+   fov: unghiul pe diagonală la cadrul 4:3; px: lățimea pozei pe mod (MP); interval: pauza minimă între poze, s;
+   intervale: valorile din DJI Fly pentru poze la interval (specificații DJI), cele utile aici. */
 const Drona = (() => {
   const DRONE = {
-    mini4pro: { nume: 'Mini 4 Pro', fov: 82.1, px: { 12: 4032, 48: 8064 }, interval: { 12: 2, 48: 5 }, viteza: [0.5, 12], inaltime: [10, 120], minute: [5, 34],
+    mini4pro: { nume: 'Mini 4 Pro', fov: 82.1, px: { 12: 4032, 48: 8064 }, interval: { 12: 2, 48: 5 }, intervale: [2, 3, 5, 7, 10], viteza: [0.5, 12], inaltime: [10, 120], minute: [5, 34],
       // Specificații DJI, baterie standard, până la 0%, fără vânt: 30 min pe loc, 34 min la 6 m/s, 18 km la 11,3 m/s (adică 26,5 min).
       autonomie: [[0, 30], [6, 34], [11.3, 26.5]],
       // Limitele zonelor, în minute de la decolare la aterizare: 70% din 30 min, 80% din 34 min, maximul din specificații.
