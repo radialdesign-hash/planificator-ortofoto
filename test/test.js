@@ -34,5 +34,13 @@ const inside = (q, p) => { let c = false; for (let i = 0, j = q.length - 1; i < 
   { const k = Kmz.xml({ name: 'x', pts: s.parts[0].pts, speed: 2, mode: 'stop', now: 1 }), C = require('../citeste.js'), u = await C.unzip(await (await Kmz.zip(k)).arrayBuffer()); A.deepEqual(u, k); await A.rejects(C.unzip(new ArrayBuffer(40)));
     const c = C.cone(90, 0, 10)[4], d = C.cone(139, -90, 10); A(Math.abs(c[0] - 10) < 1e-9 && Math.abs(c[1]) < 1e-9 && Math.abs(d[4][2] + 10) < 1e-9); }
   { const D = require('../drona.js'); for (const mp of [12, 48]) for (const h of [10, 57.4, 120]) { A(Math.abs(D.h(D.gsd(h, mp), mp) - h) < 1e-9); } A(Math.abs(D.gsd(100, 12) / D.gsd(100, 48) - 2) < 1e-9); A(Math.abs(Plan.make(q, { ...B, obst: 5 }, q[0], null).gsd - D.gsd(50, 12)) < 1e-9); }
+  { const D = require('../drona.js'), big = polys.big, o = { ...B, h: 90, maxMin: 27 };
+    A(D.factor(6) === 1 && Math.abs(D.factor(11.3) * 34 - 26.5) < 1e-9);
+    for (const mode of ['through', 'stop', 'interval']) for (const speed of [3, 9]) { const p = Plan.make(big, { ...o, mode, speed }, big[0], null);
+      for (const x of p.parts) A(Math.abs(Object.values(x.e).reduce((s, y) => s + y, 0) - x.time) < 1e-6); A.equal(p.speed, speed);
+      const ok = Plan.make(big, { ...o, mode, speed: p.vOk }, big[0], null); A(ok.front >= o.front - .01, 'vOk'); if (p.vOk < 12) A(Plan.make(big, { ...o, mode, speed: p.vOk + .2 }, big[0], null).front < o.front);
+      console.log(mode, speed, 'm/s:', p.parts.length, 'zboruri, suprapunere', Math.round(p.front), 'vOk', p.vOk, 'pct', p.single.pts, p.single.zone.map(z => z && z.v + '/' + Math.round(z.front)).join(' ')); 
+      p.single.zone.forEach((z, k) => { if (z && p.single.ok) { const u = Plan.make(big, { ...o, mode, speed: z.v, maxMin: D.zone[k] }, big[0], null); A(u.parts.length === 1, 'un zbor'); } }); }
+  }
   console.log('OK');
 })().catch(e => { console.error(e); process.exit(1); });

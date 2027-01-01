@@ -1,5 +1,5 @@
 {
-const VER = 7;
+const VER = 8;
 if (window.APPV !== VER) {   // pagina și scriptul sunt din versiuni diferite (cache): o singură reîncărcare curată
   let t = 0; try { t = +sessionStorage.getItem('amestec') || 0; sessionStorage.setItem('amestec', t + 1); } catch { t = 1; }
   if (t < 1) { location.replace(location.pathname + '?r=' + Date.now()); throw Error('versiuni amestecate'); }
@@ -108,7 +108,7 @@ $('find').onsubmit = async e => { e.preventDefault(); const t = $('q').value.tri
 /* Valori numerice: r = limitele, s = pasul butoanelor, d = zecimale. cm/px nu se salvează: este înălțimea, văzută prin cameră. */
 const NUM = {
   gsd: { t: 'Rezoluția', u: 'cm/px', d: 2, s: .1, r: () => Drona.inaltime.map(h => Drona.gsd(h, +C().o.mp)) },
-  h: { t: 'Înălțimea', u: 'm', d: 1, s: 1, r: () => Drona.inaltime }, speed: { t: 'Viteza', u: 'm/s', d: 1, s: .5, r: () => Drona.viteza },
+  h: { t: 'Înălțimea', u: 'm', d: 1, s: 1, r: () => Drona.inaltime }, speed: { t: 'Global Speed', u: 'm/s', d: 1, s: .5, r: () => Drona.viteza },
   front: { t: 'Suprapunerea frontală', u: '%', d: 0, s: 1, r: () => [60, 90] }, side: { t: 'Suprapunerea laterală', u: '%', d: 0, s: 1, r: () => [50, 90] },
   angle: { t: 'Direcția', u: '°', d: 0, s: 1, r: () => [0, 179] }, pitch: { t: 'Înclinarea', u: '°', d: 0, s: 1, r: () => [-90, -60] }, pitch2: { t: 'Înclinarea', u: '°', d: 0, s: 1, r: () => [-90, -45] },
   maxMin: { t: 'Durata', u: 'min', d: 0, s: 1, r: () => Drona.minute }
@@ -132,7 +132,7 @@ function numBox(k, label) {   // câmp tastabil: se aplică după o scurtă pauz
   e.onkeydown = x => { if (x.key === 'Enter') e.blur(); }; (BOX[k] ||= []).push(e); return e;
 }
 for (const f of document.querySelectorAll('.num')) {
-  const k = f.dataset.k, name = f.firstChild.textContent, n = NUM[k], step = q => () => setNum(k, rd((Math[q > 0 ? 'floor' : 'ceil'](rd(rd(val(k), n.d) / n.s, 4)) + q) * n.s, n.d)), R = el('input', { type: 'range', id: k, min: n.r()[0], max: n.r()[1], step: k === 'gsd' ? .01 : n.s });
+  const k = f.dataset.k, name = f.firstChild.textContent, n = NUM[k], step = q => () => setNum(k, rd((Math[q > 0 ? 'floor' : 'ceil'](rd(rd(val(k), n.d) / n.s, 4)) + q) * n.s, n.d)), R = el('input', { type: 'range', id: k, min: n.r()[0], max: n.r()[1], step: k === 'gsd' ? .01 : k === 'speed' ? .1 : n.s });
   R.setAttribute('aria-label', name); R.oninput = () => setNum(k, +R.value); const btn = (t, l, q) => { const b = el('button', { type: 'button', textContent: t, onclick: step(q) }); b.setAttribute('aria-label', `${l}: ${name}`); return b; };
   f.append(el('span', { className: 'v' }, numBox(k, name), el('small', { textContent: n.u })), btn('−', 'Scade', -1), R, btn('+', 'Crește', 1));
 }
@@ -143,24 +143,49 @@ const opts = () => { const o = { ...C().o }; o.angle = o.auto ? null : +o.angle;
 function form() {
   const o = C().o; for (const k of IDS) { const e = $(k); if (e.type === 'checkbox') e.checked = o[k]; else if (document.activeElement !== e || e.type === 'range') e.value = o[k]; }
   const g = NUM.gsd.r(); Object.assign($('gsd'), { min: rd(g[0], 2), max: rd(g[1], 2) }).value = val('gsd');
-  for (const k in BOX) for (const e of BOX[k]) { if (document.activeElement !== e) e.value = say(k, rd(val(k), NUM[k].d)); if (k === 'speed') e.disabled = o.mode === 'interval'; }
+  for (const k in BOX) for (const e of BOX[k]) { if (document.activeElement !== e) e.value = say(k, rd(val(k), NUM[k].d)); }
   $('qn').textContent = note;
   if (document.activeElement !== $('name')) $('name').value = C().name;
-  $('f_speed').hidden = o.mode === 'interval'; $('f_interval').hidden = $('ivTip').hidden = o.mode !== 'interval'; $('f_angle').hidden = o.auto; $('f_pitch2').hidden = !o.cross;
-  for (const k of ['f_speed', 'f_interval', 'f_angle', 'f_pitch2']) $(k).style.display = $(k).hidden ? 'none' : '';
+  $('f_interval').hidden = $('ivTip').hidden = o.mode !== 'interval'; $('f_angle').hidden = o.auto; $('f_pitch2').hidden = !o.cross;
+  for (const k of ['f_interval', 'f_angle', 'f_pitch2']) $(k).style.display = $(k).hidden ? 'none' : '';
 }
 for (const k of IDS) if (!NUM[k]) $(k).addEventListener('input', e => { note = ''; C().o[k] = e.target.type === 'checkbox' ? e.target.checked : ['mode', 'obst'].includes(k) ? e.target.value : +e.target.value; form(); calc(); store(); });
 $('name').oninput = e => { C().name = e.target.value; store(); };
+
+/* Timp de zbor: glisorul pe zone, etapele și viteza pentru un singur zbor */
+const expo = s => Math.max(100, Math.ceil(s / .5 / 50) * 50), ZN = ['Verde', 'Galben', 'Roșu'], ms1 = s => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`, zoneOf = m => m <= Drona.zone[0] ? 0 : m <= Drona.zone[1] ? 1 : 2;
+{ // bara colorată stă sub glisor; lățimile urmează minutele
+  const f = document.querySelector('.num.wide'), R = $('maxMin'), [a, b] = Drona.minute, E = [a, ...Drona.zone], bar = el('div', { className: 'zbar' }), pct = m => (m - a) / (b - a) * 100;
+  const seg = el('div', { className: 'zseg' }, ...['Sigur', 'La limită', 'Pericol'].map((t, i) => { const d = el('span', { className: 'z' + i, textContent: t }); d.style.width = (pct(E[i + 1]) - pct(E[i])) + '%'; return d; }));
+  const tk = el('div', { className: 'ztk' }, ...E.map(m => { const s = el('span', { textContent: m }); s.style.left = pct(m) + '%'; return s; })); bar.append(el('div', { id: 'zmk' }), seg, R, tk); f.append(bar);
+}
+function timeBox(p) {
+  const sum = $('tsum'), vb = $('vbox'), mk = $('zmk'), st = $('tst'), tb = $('tsp'); sum.textContent = vb.textContent = mk.textContent = st.textContent = tb.textContent = ''; $('tdet').hidden = !p?.parts?.length; if (!p?.parts?.length) return;
+  const o = C().o, fast = p.front < o.front - .5, set = (v, m) => { note = ''; if (m) C().o.maxMin = Math.max(+C().o.maxMin, m); setNum('speed', v); };
+  if (fast) { const x = el('div', { className: 'msg stop' }, `Prea rapid: la ${ro(p.speed, 1)} m/s suprapunerea frontală scade la ${ro(p.front)}%, sub ${o.front}% cerut. ` + (p.vOk >= Drona.viteza[0] ? `Viteza maximă care o respectă este ${ro(p.vOk, 1)} m/s.` : 'Nicio viteză nu o respectă la această înălțime. Zboară mai sus sau scade suprapunerea.')); if (p.vOk >= Drona.viteza[0]) { const y = el('button', { textContent: `Pune ${ro(p.vOk, 1)} m/s` }); y.onclick = () => set(p.vOk); x.append(el('br'), y); } vb.append(x); }
+  vb.append(el('p', { className: 'soft', textContent: p.shutter ? `La 1/500 s imaginea se mișcă ${ro(p.shutter / 500, 1)} px. Ține expunerea la 1/${expo(p.shutter)} s sau mai scurtă.` : 'Drona stă pe loc la fiecare poză, deci viteza nu schimbă suprapunerea și nu mișcă imaginea.' }));
+  const [a, b] = Drona.minute, T = p.parts.map(q => q.time / 60), m = Math.max(...T), k = Drona.factor(p.speed), z = zoneOf(m / k), s = p.single;
+  const t = el('span', { textContent: ro(m) + ' min' }); t.style.left = Math.min(100, Math.max(0, (m - a) / (b - a) * 100)) + '%'; mk.append(t);
+  sum.textContent = (T.length === 1 ? `Zborul durează circa ${ro(m)} min, în zona ${['verde', 'galbenă', 'roșie'][z]}.` : `Sunt ${T.length} zboruri: ${T.map(x => ro(x)).join(', ')} min. Într-unul singur, la aceeași viteză, ar dura ${ro(s.now.t / 60)} min.`) + (k < .995 ? ` La ${ro(p.speed, 1)} m/s bateria ține mai puțin, cel mult circa ${ro(b * k)} min.` : '');
+  p.parts.forEach((q, i) => {
+    const e = q.e, rows = [['Decolare și urcare', e.urcare], ['Drum până la primul punct', e.drum], ['Linii de fotografiere', e.linii], ['Viraje între linii', e.viraje], ...(e.opriri ? [['Opriri la poze', e.opriri]] : []), ['Întoarcere', e.retur], ['Coborâre și aterizare', e.aterizare], ['Total', q.time], [`Rămas până la ${ro(b * k)} min`, Math.max(0, b * k * 60 - q.time)]];
+    if (T.length > 1) st.append(el('tr', {}, el('th', { colSpan: 2, textContent: `Zborul ${i + 1}` }))); rows.forEach(([n, v]) => st.append(el('tr', { className: n === 'Total' ? 'tot' : '' }, el('td', { textContent: n }), el('td', { textContent: ms1(v) }))));
+  });
+  if (!s.ok) { tb.append(el('tr', {}, el('td', { textContent: `Traseul are ${s.pts} puncte, iar DJI Fly acceptă ${Drona.puncte} pe misiune. Pentru un singur zbor, zboară mai sus, scade suprapunerea sau alege fotografierea la interval, care cere doar două puncte pe linie.` }))); return; }
+  tb.append(el('tr', {}, ...['Zona', 'm/s', 'Suprapunere', 'Expunere', ''].map(x => el('th', { textContent: x }))));
+  s.zone.forEach((q, i) => { const low = q && q.front < C().o.front - .5, c = el('td', { textContent: q ? Math.max(0, Math.round(q.front)) + '%' : '' }); if (low) c.className = 'low';
+    tb.append(el('tr', {}, el('td', {}, el('i', { className: 'z' + i }), ZN[i], el('br'), `${Drona.zone[i]} min`), ...(q ? [el('td', { textContent: ro(q.v, 1) }), c, el('td', { textContent: q.shutter ? `1/${expo(q.shutter)} s` : 'orice' }), el('td', {}, T.length === 1 && q.now ? 'încape' : el('button', { textContent: 'Pune', onclick: () => set(q.v, Drona.zone[i]) }))] : [el('td', { colSpan: 4, textContent: `nu încape nici la ${Drona.viteza[1]} m/s` })]))); });
+}
 
 /* Calcul și afișare */
 const mm = s => s < 90 ? Math.round(s) + ' s' : Math.round(s / 60) + ' min';
 function calc(ask = true) {
   if (ask) askDem(); route.clearLayers(); plan = null; const P = C().poly, out = $('out'); out.textContent = '';
-  if (P.length < 3) { if (!$('v3').hidden) close3(); out.append(el('p', { className: 'soft', textContent: 'Desenează terenul pe hartă sau introdu coordonatele lui. Calculele apar aici.' })); const b = el('button', { textContent: 'Arată un exemplu' }); b.onclick = () => { C().name = 'Exemplu'; C().home = [44.50790, 26.07300]; $('name').value = 'Exemplu'; setPoly([[44.50935, 26.07265], [44.50960, 26.07460], [44.50830, 26.07500], [44.50800, 26.07310]]); }; if (!P.length) out.append(b); $('reliefTxt').textContent = ''; return; }
+  if (P.length < 3) { timeBox(null); if (!$('v3').hidden) close3(); out.append(el('p', { className: 'soft', textContent: 'Desenează terenul pe hartă sau introdu coordonatele lui. Calculele apar aici.' })); const b = el('button', { textContent: 'Arată un exemplu' }); b.onclick = () => { C().name = 'Exemplu'; C().home = [44.50790, 26.07300]; $('name').value = 'Exemplu'; setPoly([[44.50935, 26.07265], [44.50960, 26.07460], [44.50830, 26.07500], [44.50800, 26.07310]]); }; if (!P.length) out.append(b); $('reliefTxt').textContent = ''; return; }
   const dem = demState === 'ok' ? Dem.get : null; plan = Plan.make(P, opts(), C().home, dem); const p = plan;
   if (p.gsd) {
     const n = (v, t) => el('div', {}, el('b', { textContent: v }), el('span', { textContent: t }));
-    out.append(el('div', { className: 'nums' }, n(ro(p.photos), 'fotografii'), n(mm(p.time), p.parts.length > 1 ? `zbor, ${p.parts.length} baterii` : 'zbor, o baterie'), n(p.area < 1e4 ? ro(p.area) + ' m²' : ro(p.area / 1e4, 2) + ' ha', 'suprafață'), n(ro(p.lines), 'linii'), n(ro(p.speed, 1) + ' m/s', 'viteză reală'), n(p.dist < 1e3 ? ro(p.dist) + ' m' : ro(p.dist / 1e3, 1) + ' km', 'de zburat')));
+    out.append(el('div', { className: 'nums' }, n(ro(p.photos), 'fotografii'), n(mm(p.time), p.parts.length > 1 ? `zbor, ${p.parts.length} baterii` : 'zbor, o baterie'), n(p.area < 1e4 ? ro(p.area) + ' m²' : ro(p.area / 1e4, 2) + ' ha', 'suprafață'), n(ro(p.lines), 'linii'), n(ro(p.front) + '%', 'suprapunere frontală'), n(p.dist < 1e3 ? ro(p.dist) + ' m' : ro(p.dist / 1e3, 1) + ' km', 'de zburat')));
     $('shut').textContent = p.shutter ? `Timp de expunere de cel mult 1/${Math.max(100, Math.ceil(p.shutter / .5 / 50) * 50)} s, ca imaginea să nu fie mișcată.` : '';
   }
   p.stop.forEach(t => out.append(el('div', { className: 'msg stop', textContent: t }))); p.warn.forEach(t => out.append(el('div', { className: 'msg warn', textContent: t })));
@@ -174,7 +199,7 @@ function calc(ask = true) {
     out.append(el('div', { className: 'part' }, sw, el('div', {}, el('strong', { textContent: p.parts.length > 1 ? `Misiunea ${i + 1}` : 'Misiunea' }), el('br'), el('small', { textContent: `${q.pts.length} puncte, ${q.photos} poze, ${mm(q.time)}` })), b));
   });
   if (canSend && p.parts.length > 1) { const a = el('button', { className: 'pri', textContent: `Trimite toate cele ${p.parts.length} misiuni`, disabled: p.stop.length > 0 }); a.style.width = '100%'; a.onclick = () => send(p.parts.map((q, i) => [q, p, i])); out.append(a); }
-  if (!$('v3').hidden && !ms.length) p.parts.length ? View3d.update(scene()) : close3();
+  timeBox(p); if (!$('v3').hidden && !ms.length) p.parts.length ? View3d.update(scene()) : close3();
   if (p.parts.length) {
     const g = el('button', { textContent: 'Fișier pentru Google Earth' }), v = el('button', { textContent: 'Vezi în 3D' }); v.onclick = open3; g.onclick = () => { const nm = fileName(); give(new Blob([View3d.kml(nm, plan, C().poly, home3(), cota(), COL)], { type: 'application/vnd.google-earth.kml+xml' }), nm + '_3D.kml'); };
     const r3 = el('div', { className: 'row' }, v, g); r3.style.margin = '6px 0 10px'; out.append(r3);
