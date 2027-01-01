@@ -1,5 +1,5 @@
 {
-const VER = 11;
+const VER = 12;
 if (window.APPV !== VER) {   // pagina și scriptul sunt din versiuni diferite (cache): o singură reîncărcare curată
   let t = 0; try { t = +sessionStorage.getItem('amestec') || 0; sessionStorage.setItem('amestec', t + 1); } catch { t = 1; }
   if (t < 1) { location.replace(location.pathname + '?r=' + Date.now()); throw Error('versiuni amestecate'); }
@@ -153,7 +153,7 @@ function form() {
 for (const k of IDS) if (!NUM[k]) $(k).addEventListener('input', e => { note = ''; C().o[k] = e.target.type === 'checkbox' ? e.target.checked : ['mode', 'obst'].includes(k) ? e.target.value : +e.target.value; if (k === 'mp') fixT(); form(); calc(); store(); });
 $('name').oninput = e => { C().name = e.target.value; store(); };
 
-/* Modul de fotografiere: la fiecare punct (pozele sunt în misiune, multe puncte) sau la interval (pornite de pilot, două puncte pe linie) */
+/* Modul de fotografiere: la fiecare punct (pozele sunt în misiune, multe puncte) sau la interval (pornite de pilot, patru puncte pe linie) */
 const bestT = (step, v) => { const L = Drona.intervale.filter(t => t >= Drona.interval[+C().o.mp]); return L.filter(t => v * t <= step + 1e-6).pop() ?? L[0]; };
 function fixT() { const m = Drona.interval[+C().o.mp]; if (C().o.interval < m) { C().o.interval = m; if (C().o.mode === 'interval') note = `La ${C().o.mp} MP, intervalul cel mai scurt din DJI Fly este de ${m} s. L-am pus pe acesta.`; } }
 function setMode(iv) {
@@ -177,8 +177,8 @@ function modeBox(p) {
   if (p.single.ok && p.parts.length > 1) box.append(el('p', { className: 'soft', textContent: `Punctele încap într-o singură misiune. Împărțirea în ${p.parts.length} vine de la durata maximă aleasă, ${o.maxMin} min pe baterie.` }));
   if (!iv) { rc.append(el('p', { className: 'soft', textContent: 'Pozele sunt scrise în misiune. DJI Fly le face singur, la fiecare punct.' })); return; }
   const t = bestT(p.step, p.speed); if (+o.interval > t && p.speed * t <= p.step + 1e-6) { const b = el('button', { textContent: `Pune intervalul de ${t} s` }); b.onclick = () => { o.interval = t; form(); calc(); store(); }; box.append(el('div', { className: 'msg warn' }, `La ${ro(p.speed, 1)} m/s, intervalul de ${o.interval} s este prea lung pentru suprapunerea cerută. `, el('br'), b)); }
-  rc.append(el('div', { className: 'msg stop', textContent: 'Nu zbura încă misiunile la interval. DJI Fly rotunjește mult virajele, iar liniile ies curbe. Lucrez la corectură.' }));
-  rc.append(el('ol', {}, ...[`Pe RC 2, înainte de start, alege Foto, apoi modul „Timed” (temporizat), cu intervalul de ${o.interval} s, ${o.mp} MP, format 4:3.`, `În misiune, verifică Global Speed: ${ro(p.speed, 1)} m/s.`, 'Apasă declanșatorul cel târziu când drona ajunge la primul punct. DJI Fly nu pornește singur pozele.', `Uită-te la contor: trebuie să crească la fiecare ${o.interval} s. ${p.parts.length > 1 ? 'Fiecare misiune' : 'Misiunea'} are circa ${p.parts.map(q => q.photos).join(', ')} de poze pe traseu.`, 'Oprește pozele după ultima linie.'].map(x => el('li', { textContent: x }))));
+  rc.append(el('div', { className: 'msg warn', textContent: 'Virajele sunt corectate, dar nu sunt încă încercate în zbor. Deschide misiunea în DJI Fly: liniile trebuie să fie drepte, ca pe harta de aici. Zboară întâi misiunea de probă.' }));
+  rc.append(el('ol', {}, ...[`Pe RC 2, înainte de start, alege Foto, apoi modul „Timed” (temporizat), cu intervalul de ${o.interval} s, ${o.mp} MP, format 4:3.`, `În misiune, verifică Global Speed: ${ro(p.speed, 1)} m/s.`, 'Apasă declanșatorul cel târziu când drona ajunge la primul punct. DJI Fly nu pornește singur pozele.', `Uită-te la contor: trebuie să crească la fiecare ${o.interval} s. ${p.parts.length > 1 ? 'Fiecare misiune' : 'Misiunea'} are circa ${p.parts.map(q => q.photos).join(', ')} de poze pe traseu.`, 'Drona se oprește scurt la capetele liniilor, ca să vireze încet. Este normal să faci acolo câteva poze în plus.', 'Oprește pozele după ultima linie.'].map(x => el('li', { textContent: x }))));
 }
 
 /* Timp de zbor: glisorul pe zone, etapele și viteza pentru un singur zbor */
@@ -219,9 +219,9 @@ function calc(ask = true) {
   }
   p.stop.forEach(t => out.append(el('div', { className: 'msg stop', textContent: t }))); p.warn.forEach(t => out.append(el('div', { className: 'msg warn', textContent: t })));
   p.parts.forEach((q, i) => {
-    const c = COL[i % COL.length], ll = q.pts.map(x => [x.lat, x.lon]);
+    const c = COL[i % COL.length], ll = Plan.curve(q.pts.map(x => [x.lat, x.lon, x.h])).map(x => [x[0], x[1]]);
     L.polyline(ll, { color: '#000', weight: 5, opacity: .45, interactive: false }).addTo(route); L.polyline(ll, { color: c, weight: 2.5, interactive: false }).addTo(route);
-    q.pts.forEach(x => x.photo && L.circleMarker([x.lat, x.lon], { radius: 2.6, color: '#000', weight: 1, fillColor: c, fillOpacity: 1, interactive: false }).addTo(route));
+    q.pts.forEach(x => (x.photo || x.stop) && L.circleMarker([x.lat, x.lon], { radius: 2.6, color: '#000', weight: 1, fillColor: c, fillOpacity: 1, interactive: false }).addTo(route));
     L.circleMarker(ll[0], { radius: 8, color: '#000', weight: 2, fillColor: c, fillOpacity: 1, interactive: false }).addTo(route);
     const b = pair2('Trimite', 'Salvează KMZ', () => [[q, p, i]], p.stop.length > 0);
     const sw = el('i'); sw.style.background = c;
@@ -316,7 +316,7 @@ function showM() {
     const info = [`${m.pts.length} puncte, ${m.interval ? 'poze la interval' : m.photos ? m.photos + ' poze' : m.video ? 'video' : 'fără poze'}, ${ro(m.dist)} m${m.time ? ', circa ' + ro(m.time / 60, 1) + ' min' : ''}`, H.length ? `Înălțime ${ro(a)}${z - a >= .5 ? '–' + ro(z) : ''} m ${ref}` : 'Înălțime necunoscută', P.length ? 'Camera ' + (p1 < -85 ? 'drept în jos' : p1 - p0 < 1 ? `la ${deg(p0)}` : `între ${deg(p1)} și ${deg(p0)}`) + (m.pois.length ? ', îndreptată spre țintă' : '') : ''].filter(Boolean);
     box.append(el('div', { className: 'part' }, ck, sw, el('div', {}, el('strong', { textContent: m.name }), ...info.map(t => el('small', { textContent: t }))), b), ...warnM(m).map(t => el('p', { className: 'msg warn', textContent: t })));
     if (!m.on) continue;
-    const D = Math.min(8, Math.max(2.5, m.dist / m.pts.length * .6)), line = { color: '#000', weight: 6, opacity: .6, interactive: false }, ll = m.pts.map(p => [p.lat, p.lon]); L.polyline(ll, line).addTo(mLay); L.polyline(ll, { ...line, color: m.color, weight: 3, opacity: 1 }).addTo(mLay);
+    const D = Math.min(8, Math.max(2.5, m.dist / m.pts.length * .6)), line = { color: '#000', weight: 6, opacity: .6, interactive: false }, ll = Plan.curve(m.pts.map(p => [p.lat, p.lon, p.h ?? 0])).map(x => [x[0], x[1]]); L.polyline(ll, line).addTo(mLay); L.polyline(ll, { ...line, color: m.color, weight: 3, opacity: 1 }).addTo(mLay);
     m.pts.forEach((p, i) => {
       if (p.yaw != null && p.pitch != null && p.pitch > -85) { const k = Citeste.cone(p.yaw, 0, D), g = j => [p.lat + k[j][1] / 111195, p.lon + k[j][0] / (111195 * Math.cos(p.lat * Math.PI / 180))]; L.polygon([[p.lat, p.lon], g(0), g(1)], { color: '#fff', weight: 1.5, fillColor: m.color, fillOpacity: .35, interactive: false }).addTo(mLay); }
       L.circleMarker([p.lat, p.lon], { radius: i ? 5 : 9, color: '#000', weight: 1.5, fillColor: m.color, fillOpacity: 1 }).addTo(mLay).bindPopup(() => el('div', {}, el('strong', { textContent: `Punctul ${i + 1} din ${m.pts.length}` }), ...[p.h == null ? 'Fără înălțime în fișier' : `Înălțime ${ro(p.h, 1)} m ${ref}`, p.pitch == null ? '' : p.pitch < -85 ? 'Camera drept în jos' : `Camera la ${deg(p.pitch)}${p.yaw == null ? '' : `, spre ${deg(p.yaw)} față de nord`}`, p.speed ? `Viteză ${ro(p.speed, 1)} m/s` : '', p.photo ? 'Face o poză' : ''].filter(Boolean).map(t => el('div', { textContent: t }))));

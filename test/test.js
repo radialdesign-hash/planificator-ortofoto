@@ -42,5 +42,19 @@ const inside = (q, p) => { let c = false; for (let i = 0, j = q.length - 1; i < 
       console.log(mode, speed, 'm/s:', p.parts.length, 'zboruri, suprapunere', Math.round(p.front), 'vOk', p.vOk, 'pct', p.single.pts, p.single.zone.map(z => z && z.v + '/' + Math.round(z.front)).join(' ')); 
       p.single.zone.forEach((z, k) => { if (z && p.single.ok) { const u = Plan.make(big, { ...o, mode, speed: z.v, maxMin: D.zone[k] }, big[0], null); A(u.parts.length === 1, 'un zbor'); } }); }
   }
+  // la interval, curba desenată de DJI Fly trebuie să rămână dreaptă deasupra terenului; fără punctele ajutătoare nu rămâne
+  for (const [name, poly] of Object.entries(polys)) for (const margin of [true, false]) {
+    const p = Plan.make(poly, { ...B, mode: 'interval', margin, h: name === 'big' ? 90 : 50 }, poly[0], null), f = Plan.frame(poly), xy = a => f.to([a[0], a[1]]); let worst = 0, old = 0, out = 0;
+    const off = (a, b, c) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); return Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / L; };
+    for (const part of p.parts) {
+      const P = part.pts.map(x => [x.lat, x.lon, x.h]); A(P.length <= 200);
+      for (let i = 1; i < P.length; i++) { const a = xy(P[i - 1]), b = xy(P[i]); if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1) throw Error('puncte prea apropiate'); }
+      const C = Plan.curve(P).map(xy); let k = 0;
+      for (let i = 1; i < P.length; i++) { const a = xy(P[i - 1]), b = xy(P[i]); while (Math.hypot(C[k][0] - b[0], C[k][1] - b[1]) > 1e-6) { const d = off(a, b, C[k]); if (!part.pts[i].start) { if (!part.pts[i - 1].stop && !part.pts[i].stop) worst = Math.max(worst, d); else out = Math.max(out, d); } k++; } }
+      const Q = P.filter((_, i) => part.pts[i].stop), E = Plan.curve(Q).map(xy); k = 0; for (let i = 1; i < Q.length; i++) { const a = xy(Q[i - 1]), b = xy(Q[i]); while (Math.hypot(E[k][0] - b[0], E[k][1] - b[1]) > 1e-6) { old = Math.max(old, off(a, b, E[k])); k++; } }
+    }
+    console.log('viraje', name, margin ? 'cu margine' : 'fără', 'abatere pe linie', worst.toFixed(3), 'm; la capete', out.toFixed(2), 'm; numai cu capete', old.toFixed(1), 'm'); A(worst < .05); A(out < 2);
+  }
+  { const p = Plan.make(q, { ...B, mode: 'interval' }, q[0], null), x = Kmz.xml({ name: 'i', pts: p.parts[0].pts, speed: 4, mode: 'interval', now: 1 })['wpmz/waylines.wpml']; A(!/Discontinuity|takePhoto|useStraightLine>1/.test(x)); A.equal((x.match(/<wpml:hoverTime>1</g) || []).length, p.parts[0].pts.filter(y => y.stop).length - 1); }
   console.log('OK');
 })().catch(e => { console.error(e); process.exit(1); });

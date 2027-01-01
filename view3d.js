@@ -1,6 +1,7 @@
 /* Vedere 3D: relief (Terrain Tiles, AWS), satelit (Esri), clădiri (OpenStreetMap prin OpenFreeMap) și traseul la înălțimea lui.
    MapLibre se încarcă abia la prima deschidere. Altitudinea unui punct = cota decolării + înălțimea din misiune. */
 const View3d = (() => {
+  const curve = P => (typeof module !== 'undefined' ? require('./plan.js') : Plan).curve(P);
   let lib = null, map = null, layer = null, data = null;
   const load = () => lib ||= new Promise((ok, no) => {
     document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'vendor/maplibre-gl.css' }));
@@ -44,9 +45,9 @@ const View3d = (() => {
     const base = z0 ?? 0, segs = [], ground = [], flat = z0 == null, zz = (a, b) => flat ? 0 : dem(a, b) ?? base;
     plan.parts.forEach((p, i) => {
       const c = rgb(colors[i % colors.length]), P = p.pts.map(x => [x.lat, x.lon, base + x.h]);
-      for (let j = 1; j < P.length; j++) segs.push({ a: P[j - 1], b: P[j], w: 4.5, c: [...c, 1] });   // peste 4 px: cu margine neagră
+      const V = curve(P); for (let j = 1; j < V.length; j++) segs.push({ a: V[j - 1], b: V[j], w: 4.5, c: [...c, 1] });   // peste 4 px: cu margine neagră
       P.forEach((q, j) => segs.push({ a: q, b: [q[0], q[1], zz(q[0], q[1])], w: 1, c: [...c, p.pts[j].start || j === P.length - 1 ? .8 : .22] }));
-      ground.push({ type: 'Feature', properties: { t: 'umbra' }, geometry: { type: 'LineString', coordinates: P.map(q => [q[1], q[0]]) } });
+      ground.push({ type: 'Feature', properties: { t: 'umbra' }, geometry: { type: 'LineString', coordinates: V.map(q => [q[1], q[0]]) } });
       if (!i) { const up = [home[0], home[1], P[0][2]]; segs.push({ a: [home[0], home[1], base], b: up, w: 3, c: [.95, .1, .2, 1] }, { a: up, b: P[0], w: 2, c: [1, 1, 1, .9] }); }
     });
     ground.push({ type: 'Feature', properties: { t: 'contur' }, geometry: { type: 'Polygon', coordinates: [[...poly, poly[0]].map(p => [p[1], p[0]])] } });
@@ -58,15 +59,16 @@ const View3d = (() => {
     for (const m of ms) {
       const c = rgb(m.color), alt = p => p.h == null ? sol(p) + 1 : m.mode === 'msl' ? (flat ? p.h - Math.min(...m.pts.map(x => x.h ?? p.h)) + 10 : p.h) : m.mode === 'sol' ? sol(p) + p.h : base + p.h, P = m.pts.map(p => [p.lat, p.lon, alt(p)]);
       const D = Math.min(8, Math.max(2.5, m.dist / m.pts.length * .6));
+      const V = curve(P); for (let j = 1; j < V.length; j++) segs.push({ a: V[j - 1], b: V[j], w: 4.5, c: [...c, 1] });
       m.pts.forEach((p, i) => {
-        const q = P[i]; if (i) segs.push({ a: P[i - 1], b: q, w: 4.5, c: [...c, 1] });
+        const q = P[i];
         if (p.h == null) return; segs.push({ a: q, b: [q[0], q[1], sol(p)], w: 1, c: [...c, !i || i === P.length - 1 ? .8 : .2] });
         if (p.pitch == null || p.yaw == null && p.pitch > -89) return;
         const K = Citeste.cone(p.yaw ?? 0, p.pitch, D).map(([e, n, u]) => [q[0] + n / 111195, q[1] + e / (111195 * Math.cos(q[0] * Math.PI / 180)), q[2] + u]);
         for (let k = 0; k < 4; k++) segs.push({ a: q, b: K[k], w: 1.5, c: [1, 1, 1, .85] }, { a: K[k], b: K[(k + 1) % 4], w: k ? 1.5 : 3, c: k ? [1, 1, 1, .85] : [...c, 1] });
       });
       for (const t of m.pois) { const g = sol(t), z = t.h == null ? g : base + t.h, d = 1.5 / 111195, e = d / Math.cos(t.lat * Math.PI / 180); segs.push({ a: [t.lat, t.lon, g], b: [t.lat, t.lon, z], w: 2, c: [...c, 1] }, { a: [t.lat - d, t.lon, z], b: [t.lat + d, t.lon, z], w: 5, c: [...c, 1] }, { a: [t.lat, t.lon - e, z], b: [t.lat, t.lon + e, z], w: 5, c: [...c, 1] }); }
-      if (P.length > 1) ground.push({ type: 'Feature', properties: { t: 'umbra' }, geometry: { type: 'LineString', coordinates: P.map(q => [q[1], q[0]]) } });
+      if (P.length > 1) ground.push({ type: 'Feature', properties: { t: 'umbra' }, geometry: { type: 'LineString', coordinates: V.map(q => [q[1], q[0]]) } });
     }
     if (home) segs.push({ a: [...home, base], b: [...home, base + 10], w: 5, c: [.95, .1, .2, 1] });
     return { segs, home: o, flat, zoom: 20, geo: { type: 'FeatureCollection', features: ground } };
@@ -118,7 +120,7 @@ const View3d = (() => {
     return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(name)}</name>` +
       plan.parts.map((_, i) => { const c = bgr(colors[i % colors.length]); return `<Style id="m${i}"><LineStyle><color>ff${c}</color><width>3</width></LineStyle><PolyStyle><color>30${c}</color></PolyStyle></Style>`; }).join('') +
       `<Style id="t"><LineStyle><color>ffffffff</color><width>3</width></LineStyle><PolyStyle><color>30e04012</color></PolyStyle></Style>` +
-      plan.parts.map((p, i) => `<Placemark><name>Misiunea ${i + 1}</name><styleUrl>#m${i}</styleUrl><LineString><extrude>1</extrude><altitudeMode>${mode}</altitudeMode><coordinates>${p.pts.map(x => n(x.lat, x.lon, x.h + (z0 ?? 0))).join(' ')}</coordinates></LineString></Placemark>`).join('\n') +
+      plan.parts.map((p, i) => `<Placemark><name>Misiunea ${i + 1}</name><styleUrl>#m${i}</styleUrl><LineString><extrude>1</extrude><altitudeMode>${mode}</altitudeMode><coordinates>${curve(p.pts.map(x => [x.lat, x.lon, x.h + (z0 ?? 0)])).map(x => n(...x)).join(' ')}</coordinates></LineString></Placemark>`).join('\n') +
       `<Placemark><name>Teren</name><styleUrl>#t</styleUrl><Polygon><altitudeMode>clampToGround</altitudeMode><outerBoundaryIs><LinearRing><coordinates>${[...poly, poly[0]].map(p => n(p[0], p[1], 0)).join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>` +
       `<Placemark><name>Decolare</name><Point><altitudeMode>clampToGround</altitudeMode><coordinates>${n(home[0], home[1], 0)}</coordinates></Point></Placemark></Document></kml>`;
   }

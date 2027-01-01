@@ -15,18 +15,19 @@ const Kmz = (() => {
     return t('actionGroup', t('actionGroupId', id) + t('actionGroupStartIndex', i) + t('actionGroupEndIndex', i) + t('actionGroupMode', acts.length > 1 ? 'sequence' : 'parallel') +
       t('actionTrigger', t('actionTriggerType', 'reachPoint')) + acts.map(([f, p], k) => t('action', t('actionId', k + 1) + t('actionActuatorFunc', f) + t('actionActuatorFuncParam', p))).join(''));
   }
-  /** mode: through (din mers), stop (oprire la punct), interval (pozele sunt pornite din DJI Fly). */
+  /** p.stop: viraj la capăt de linie, cu oprire de 1 s. Modul interval folosește aceleași viraje curbe ca misiunile făcute în DJI Fly.
+      mode: through (din mers), stop (oprire la punct), interval (pozele sunt pornite din DJI Fly). */
   function xml({ name, pts, speed, mode, now }) {
     const ns = 'xmlns="http://www.opengis.net/kml/2.2" xmlns:wpml="http://www.uav.com/wpmz/1.0.2"';
-    const through = mode === 'through'; let g = 0, pitch = null;
+    const curb = mode !== 'stop'; let g = 0, pitch = null;
     const marks = pts.map((p, i) => {
-      const acts = []; if (p.pitch !== pitch) { acts.push(ACT.gimbal(p.pitch), ACT.hover(3)); pitch = p.pitch; } else if (mode === 'stop' && p.photo) acts.push(ACT.hover(1));
+      const acts = []; if (p.pitch !== pitch) { acts.push(ACT.gimbal(p.pitch), ACT.hover(3)); pitch = p.pitch; } else if (mode === 'stop' && p.photo || p.stop) acts.push(ACT.hover(1));
       if (p.photo) acts.push(ACT.photo());
       const ends = i === 0 || i === pts.length - 1;
-      const turn = through ? (ends ? 'toPointAndStopWithContinuityCurvature' : 'toPointAndPassWithContinuityCurvature') : 'toPointAndStopWithDiscontinuityCurvature';
+      const turn = curb ? (ends || p.stop ? 'toPointAndStopWithContinuityCurvature' : 'toPointAndPassWithContinuityCurvature') : 'toPointAndStopWithDiscontinuityCurvature';
       return `<Placemark><Point><coordinates>${p.lon.toFixed(9)},${p.lat.toFixed(9)}</coordinates></Point>` + t('index', i) + t('executeHeight', n1(p.h)) + t('waypointSpeed', n1(speed)) +
         t('waypointHeadingParam', t('waypointHeadingMode', 'followWayline') + t('waypointHeadingAngle', 0) + t('waypointPoiPoint', '0.000000,0.000000,0.000000') + t('waypointHeadingAngleEnable', 0) + t('waypointHeadingPathMode', 'followBadArc') + t('waypointHeadingPoiIndex', 0)) +
-        t('waypointTurnParam', t('waypointTurnMode', turn) + t('waypointTurnDampingDist', 0)) + t('useStraightLine', through ? 0 : 1) + (acts.length ? group(++g, i, acts) : '') +
+        t('waypointTurnParam', t('waypointTurnMode', turn) + t('waypointTurnDampingDist', 0)) + t('useStraightLine', curb ? 0 : 1) + (acts.length ? group(++g, i, acts) : '') +
         t('waypointGimbalHeadingParam', t('waypointGimbalPitchAngle', p.pitch) + t('waypointGimbalYawAngle', 0)) + '</Placemark>';
     }).join('\n');
     const head = `<?xml version="1.0" encoding="UTF-8"?>\n<kml ${ns}><Document>`, cfg = CFG(speed), H = Math.max(...pts.map(p => p.h));

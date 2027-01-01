@@ -5,7 +5,7 @@
 const Plan = (() => {
   const DR = typeof module !== 'undefined' ? require('./drona.js') : Drona;
   const CAM = { across: DR.lat, along: DR.lung, px: DR.px, interval: DR.interval };
-  const MAX_POINTS = DR.puncte, MAX_H = DR.inaltime[1], VMIN = 0.5, VMAX = DR.viteza[1], ACC = 2, HOVER = 1, CLIMB = 3, SINK = 2;
+  const MAX_POINTS = DR.puncte, MAX_H = DR.inaltime[1], VMIN = 0.5, VMAX = DR.viteza[1], ACC = 2, HOVER = 1, CLIMB = 3, SINK = 2, LEAD = 8;
   const rad = Math.PI / 180;
 
   function frame(poly) {
@@ -59,6 +59,22 @@ const Plan = (() => {
     return out;
   }
 
+  /* Curba pe care DJI Fly o desenează între puncte, oricare ar fi modul de viraj din fișier: Hermite cubic, cu tangenta în fiecare punct pe
+     bisectoarea direcțiilor vecine și mărimea egală cu lungimea segmentului. Potrivită pe o captură din DJI Fly pentru iPad (2027-01-01):
+     abatere mediană de circa 3 px, cât jumătate din grosimea liniei. Traseul zburat poate diferi. P: [[lat, lon, z]]. */
+  function curve(P, n = 14) {
+    if (P.length < 3) return P.slice();
+    const c = Math.cos(P[0][0] * rad), m = P.map(p => [p[1] * 111320 * c, p[0] * 111195, p[2] || 0]), back = q => [q[1] / 111195, q[0] / (111320 * c), q[2]];
+    const len = v => Math.hypot(...v), unit = v => { const l = len(v) || 1; return v.map(x => x / l); }, D = m.slice(1).map((q, i) => q.map((x, k) => x - m[i][k])), U = D.map(unit);
+    const T = m.map((_, i) => !i ? U[0] : i === m.length - 1 ? U[i - 1] : (s => len(s) < 1e-6 ? U[i] : unit(s))(U[i - 1].map((x, k) => x + U[i][k]))), out = [P[0]];
+    const same = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] > .99999;
+    for (let i = 0; i < D.length; i++) {
+      const l = len(D[i]); if (l > .1 && !(same(T[i], U[i]) && same(T[i + 1], U[i]))) for (let j = 1; j < n; j++) { const t = j / n, a = t * t * t, b = t * t; out.push(back(m[i].map((x, k) => (2 * a - 3 * b + 1) * x + (a - 2 * b + t) * l * T[i][k] + (3 * b - 2 * a) * m[i + 1][k] + (a - b) * l * T[i + 1][k]))); }
+      out.push(P[i + 1]);
+    }
+    return out;
+  }
+
   /** dem(lat,lon) întoarce cota terenului sau null. takeoff: [lat,lon] sau null. */
   function make(poly, o, takeoff, dem) {
     const warn = [], stop = [], f = frame(poly), q = poly.map(f.to), h = +o.h;
@@ -89,16 +105,19 @@ const Plan = (() => {
       L.forEach((l, i) => { if ((i + opts.flip) % 2) l.ends.reverse(); });
       route.push(...L); at = route[route.length - 1].ends[1];
     }
-    // Punctele fiecărei linii
+    /* Punctele fiecărei linii. La interval, linia are la fiecare capăt încă un punct, la LEAD metri, pe aceeași dreaptă: astfel DJI Fly o
+       ține dreaptă între punctele interioare și curbează doar virajul, în afara terenului. Drona stă 1 s la capete, deci intră încet în viraj. */
+    if (o.mode === 'interval') { const e = Math.max(0, LEAD - (o.margin ? step : 0)); for (const l of route) { const [a, b] = l.ends, d = dist(a, b), u = [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; l.ends = [[a[0] - u[0] * e, a[1] - u[1] * e], [b[0] + u[0] * e, b[1] + u[1] * e]]; } }
     let loAgl = Infinity, hiAgl = -Infinity, zmin = Infinity, zmax = -Infinity;
     for (const l of route) {
-      const [a, b] = l.ends, k = o.mode !== 'interval' ? l.m : follow ? Math.max(1, Math.ceil(dist(a, b) / 40)) : 1; l.pts = [];
+      const [a, b] = l.ends, iv = o.mode === 'interval', S = dist(a, b), D = Math.min(LEAD, S / 3) / S, n = follow ? Math.max(1, Math.ceil(S / 40)) : 1; l.pts = [];
+      const at = iv ? [0, ...Array.from({ length: n + 1 }, (_, i) => D + (1 - 2 * D) * i / n), 1] : Array.from({ length: l.m + 1 }, (_, i) => i / l.m), k = at.length - 1;
       for (let i = 0; i <= k; i++) {
-        const p = [a[0] + (b[0] - a[0]) * i / k, a[1] + (b[1] - a[1]) * i / k], g = f.from(p), c = z(p);
+        const p = [a[0] + (b[0] - a[0]) * at[i], a[1] + (b[1] - a[1]) * at[i]], g = f.from(p), c = z(p);
         const hh = follow && c != null ? Math.round((h + c - z0) * 10) / 10 : h;
         if (follow && c == null) l.bad = 1;
         if (c != null && z0 != null) { const e = hh + z0 - c; loAgl = Math.min(loAgl, e); hiAgl = Math.max(hiAgl, e); zmin = Math.min(zmin, c - z0); zmax = Math.max(zmax, c - z0); }
-        l.pts.push({ xy: p, lat: g[0], lon: g[1], h: hh, pitch: l.pitch, photo: o.mode !== 'interval', start: i === 0 });
+        l.pts.push({ xy: p, lat: g[0], lon: g[1], h: hh, pitch: l.pitch, photo: !iv, start: i === 0, ...(iv && (!i || i === k) ? { stop: true } : {}) });
       }
       l.len = dist(a, b); l.photos = o.mode === 'interval' ? Math.floor(l.len / shot + 1e-6) + 1 : l.pts.length;
     }
@@ -123,7 +142,7 @@ const Plan = (() => {
     // O linie care singură depășește limita pe baterie se împarte în două, cu un punct comun.
     for (let i = 0; i < route.length; i++) while (cost([route[i]]).t > cap && route[i].len > 100) {
       const l = route[i]; let k = l.pts.length >> 1;
-      if (l.pts.length === 2) { const [a, b] = l.pts, m = [(a.xy[0] + b.xy[0]) / 2, (a.xy[1] + b.xy[1]) / 2], g = f.from(m); l.pts.splice(1, 0, { ...a, xy: m, lat: g[0], lon: g[1], h: (a.h + b.h) / 2 }); k = 1; }
+      if (o.mode === 'interval') { k = l.pts.length >> 1; const a = l.pts[k - 1], b = l.pts[k], m = [(a.xy[0] + b.xy[0]) / 2, (a.xy[1] + b.xy[1]) / 2], g = f.from(m); l.pts.splice(k, 0, { ...a, xy: m, lat: g[0], lon: g[1], h: (a.h + b.h) / 2, start: false, stop: true }); }
       const cut = pts => { const d = dist(pts[0].xy, pts.at(-1).xy); return { ...l, pts, len: d, photos: o.mode === 'interval' ? Math.floor(d / shot + 1e-6) + 1 : pts.length }; };
       route.splice(i, 1, cut(l.pts.slice(0, k + 1)), cut(l.pts.slice(k).map((p, j) => j ? p : { ...p, start: true })));
     }
@@ -156,6 +175,6 @@ const Plan = (() => {
   }
   /** Pătrat de probă, aliniat la nord, în jurul decolării. */
   function square(c, side) { const f = frame([c]), s = side / 2; return [[-s, -s], [s, -s], [s, s], [-s, s]].map(f.from); }
-  return { make, square, frame, area, CAM, MAX_POINTS };
+  return { make, curve, square, frame, area, CAM, MAX_POINTS };
 })();
 if (typeof module !== 'undefined') module.exports = Plan;
