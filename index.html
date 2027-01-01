@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ortofoto">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
-<link rel="stylesheet" href="vendor/leaflet.css?v=3">
+<link rel="stylesheet" href="vendor/leaflet.css?v=4">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0b0e13);--ink:light-dark(#10151c,#eef2f7);--soft:light-dark(#55606e,#a3afbd);--zone:light-dark(#eef2ff,#171d29);--line:light-dark(#cfd6e2,#2d3646);--acc:light-dark(#1240e0,#8aa5ff);--on:light-dark(#fff,#0b0e13);--bad:light-dark(#b3141f,#ff8f8f);--badbg:light-dark(#fdeaea,#3a1519);--warnbg:light-dark(#fff3cf,#342a0c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -30,7 +30,7 @@ input[type=range]{width:100%;height:32px;accent-color:var(--acc);margin:0}input[
 #hint{position:absolute;z-index:500;left:12px;bottom:30px;max-width:min(430px,calc(100% - 24px));background:var(--bg);padding:10px 14px;border-radius:8px;box-shadow:0 1px 6px #0006}#hint:empty{display:none}
 .nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px;background:var(--zone);padding:14px;margin:0 -18px;padding-inline:18px}.nums b{display:block;font-size:22px;line-height:1.1;font-variant-numeric:tabular-nums}.nums span{font-size:13px;color:var(--soft)}
 .msg{padding:10px 12px;border-radius:8px;margin:8px 0;font-size:15px}.stop{background:var(--badbg);color:var(--bad);font-weight:600}.warn{background:var(--warnbg)}
-.part{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.part i{width:14px;height:36px;border-radius:3px;flex:none}.part div{flex:1}.part button{flex:none}
+.part{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.part i{width:14px;height:36px;border-radius:3px;flex:none}.part div{flex:1}.part button{flex:none}.part{flex-wrap:wrap}.part>.row{flex:1 1 100%;justify-content:flex-end;flex-wrap:nowrap}.part>.row button{flex:1 1 auto;padding-inline:10px}.part div{flex:1 1 110px}
 details{border-top:1px solid var(--line);padding:4px 0}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}summary::after{content:"+";margin-left:auto;font-size:22px;font-weight:400}details[open]>summary::after{content:"–"}ol{padding-left:22px;margin:4px 0}li{margin:6px 0}a{color:var(--acc)}
 .leaflet-container{font:inherit}.leaflet-control-attribution{font-size:11px}
 .vx{border:3px solid #fff;background:#1240e0;border-radius:50%;box-shadow:0 0 3px #000}.vx.sel{background:#e3002b}.mid{border:2px solid #fff;background:#1240e099;border-radius:50%}.home{background:#e3002b;color:#fff;border:3px solid #fff;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:16px;box-shadow:0 0 4px #000}.me{background:#1a8cff;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 8px #1a8cff44}
@@ -80,7 +80,7 @@ details{border-top:1px solid var(--line);padding:4px 0}summary{min-height:44px;d
 <details><summary>Terenuri salvate</summary><div class="row"><button id="save">Salvează terenul</button><button id="new">Teren nou</button></div><div id="list"></div></details>
 <details id="d_go"><summary>Înainte de zbor</summary>
 <ol><li>Fă întâi zborul de probă, într-un loc deschis, cu degetul pe pauză.</li>
-<li>Trimite KMZ-ul cu Punte KMZ. Închide complet DJI Fly, redeschide-l și deschide misiunea. Verifică traseul și înălțimea. Nu o edita și nu o salva în DJI Fly, pentru că poate rescrie traseul.</li>
+<li>Apasă „Trimite” și alege scurtătura „To Dji Fly”, cu DJI Fly închis. Fără internet, salvează KMZ-ul și trimite-l cu Punte KMZ. Închide complet DJI Fly, redeschide-l și deschide misiunea. Verifică traseul și înălțimea. Nu o edita și nu o salva în DJI Fly, pentru că poate rescrie traseul.</li>
 <li>Decolează exact din punctul marcat D. Înălțimile se măsoară de acolo.</li>
 <li>În DJI Fly: fotografie simplă, JPEG, 4:3, la rezoluția aleasă aici, zoom 1×, expunere și balans de alb blocate. <span id="shut"></span></li>
 <li>Setează înălțimea de întoarcere acasă peste cel mai înalt obstacol și limita de distanță peste cea a traseului. Lasă evitarea obstacolelor pornită.</li>
@@ -89,5 +89,5 @@ details{border-top:1px solid var(--line);padding:4px 0}summary{min-height:44px;d
 <li>Verifică zonele UAS și avizele pentru locul respectiv.</li></ol></details>
 <p class="soft" id="foot"></p>
 </main>
-<script src="vendor/leaflet.js?v=3"></script><script src="vendor/proj4.js?v=3"></script><script src="plan.js?v=3"></script><script src="kmz.js?v=3"></script><script src="view3d.js?v=3"></script><script src="app.js?v=3"></script>
+<script src="vendor/leaflet.js?v=4"></script><script src="vendor/proj4.js?v=4"></script><script src="plan.js?v=4"></script><script src="kmz.js?v=4"></script><script src="view3d.js?v=4"></script><script src="app.js?v=4"></script>
 </body></html>

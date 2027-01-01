@@ -116,16 +116,17 @@ function calc(ask = true) {
     L.polyline(ll, { color: '#000', weight: 5, opacity: .45, interactive: false }).addTo(route); L.polyline(ll, { color: c, weight: 2.5, interactive: false }).addTo(route);
     q.pts.forEach(x => x.photo && L.circleMarker([x.lat, x.lon], { radius: 2.6, color: '#000', weight: 1, fillColor: c, fillOpacity: 1, interactive: false }).addTo(route));
     L.circleMarker(ll[0], { radius: 8, color: '#000', weight: 2, fillColor: c, fillOpacity: 1, interactive: false }).addTo(route);
-    const b = el('button', { textContent: 'Salvează KMZ', className: 'pri', disabled: p.stop.length > 0 }); b.onclick = () => save(q, p, i);
+    const b = pair2('Trimite', 'Salvează KMZ', () => [[q, p, i]], p.stop.length > 0);
     const sw = el('i'); sw.style.background = c;
     out.append(el('div', { className: 'part' }, sw, el('div', {}, el('strong', { textContent: p.parts.length > 1 ? `Misiunea ${i + 1}` : 'Misiunea' }), el('br'), el('small', { textContent: `${q.pts.length} puncte, ${q.photos} poze, ${mm(q.time)}` })), b));
   });
+  if (canSend && p.parts.length > 1) { const a = el('button', { className: 'pri', textContent: `Trimite toate cele ${p.parts.length} misiuni`, disabled: p.stop.length > 0 }); a.style.width = '100%'; a.onclick = () => send(p.parts.map((q, i) => [q, p, i])); out.append(a); }
   $('b3').disabled = !p.parts.length; if (!$('v3').hidden) p.parts.length ? View3d.update(scene()) : close3();
   if (p.parts.length) {
     const g = el('button', { textContent: 'Fișier pentru Google Earth' }), v = el('button', { textContent: 'Vezi în 3D' }); v.onclick = open3; g.onclick = () => { const nm = fileName(); give(new Blob([View3d.kml(nm, plan, C().poly, home3(), cota(), COL)], { type: 'application/vnd.google-earth.kml+xml' }), nm + '_3D.kml'); };
     const r3 = el('div', { className: 'row' }, v, g); r3.style.margin = '6px 0 10px'; out.append(r3);
-    const t = el('button', { textContent: 'Misiune de probă, 30 × 30 m' }); t.style.width = '100%';
-    t.onclick = () => { if (!C().home) return hint('Pune întâi punctul de decolare. Proba se face în jurul lui.', 5000); const o = { ...opts(), h: Math.max(30, opts().obst + 10), speed: 2, cross: false, follow: false, margin: false, angle: 0, front: 75, side: 65 }, k = Plan.make(Plan.square(C().home, 30), o, C().home, null); if (k.stop.length) return hint(k.stop[0], 7000); save(k.parts[0], k, 0, 'Proba'); };
+    const trial = () => { if (!C().home) return hint('Pune întâi punctul de decolare. Proba se face în jurul lui.', 5000); const o = { ...opts(), h: Math.max(30, opts().obst + 10), speed: 2, cross: false, follow: false, margin: false, angle: 0, front: 75, side: 65 }, k = Plan.make(Plan.square(C().home, 30), o, C().home, null); if (k.stop.length) return hint(k.stop[0], 7000); return [[k.parts[0], k, 0, 'Proba']]; };
+    const t = el('div', { className: 'part' }, el('div', {}, el('strong', { textContent: 'Misiune de probă' }), el('br'), el('small', { textContent: '30 × 30 m' })), pair2('Trimite', 'Salvează KMZ', trial));
     out.append(t, el('p', { className: 'soft', textContent: 'Zboară întâi proba: câteva poze la cel puțin 30 m, chiar deasupra punctului de decolare.' }));
   }
   $('reliefTxt').textContent = !C().home ? 'Pune punctul de decolare ca să compar cotele.' : demState === 'load' ? 'Se încarcă cotele…' : !p.relief ? 'Cotele nu sunt disponibile fără internet sau în această pagină.' : `Față de decolare, terenul este între ${ro(p.relief[0])} și ${ro(p.relief[1])} m. Drona zboară la ${ro(p.agl[0])}–${ro(p.agl[1])} m deasupra lui. Cotele sunt orientative (pas de circa 30 m) și nu includ copaci sau clădiri.`;
@@ -148,16 +149,32 @@ function fileName(pre, part = '') {
   const d = new Date(), day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-');
   return `${(pre || C().name || 'Teren').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'Teren'}${part}_${day}`;
 }
-async function save(q, p, i, pre) {
-  const nm = fileName(pre, !pre && p.parts.length > 1 ? `_${i + 1}din${p.parts.length}` : '');
-  const blob = await Kmz.zip(Kmz.xml({ name: nm, pts: q.pts, speed: p.speed, mode: C().o.mode, now: Date.now() }));
+async function pack([q, p, i, pre]) { const nm = fileName(pre, !pre && p.parts.length > 1 ? `_${i + 1}din${p.parts.length}` : ''); return [nm, await Kmz.zip(Kmz.xml({ name: nm, pts: q.pts, speed: p.speed, mode: C().o.mode, now: Date.now() }))]; }
+async function save(job) {
+  const [nm, blob] = await pack(job);
   if (saver) { try { await saver.save({ filename: nm + '.zip', data: blob }); hint('Salvat ca .zip, pentru că această pagină nu poate salva .kmz. Punte KMZ îl acceptă așa cum este.', 9000); } catch (e) { if (e?.code !== 'declined') hint('Fișierul nu a putut fi salvat aici.', 5000); } return; }
-  await give(blob, nm + '.kmz');
+  navigator.standalone ? await give(blob, nm + '.kmz') : download(blob, nm + '.kmz');   // aplicația de pe Home Screen nu are Descărcări
 }
+/* Meniul Share primește fișierele direct, fără salvare; de acolo se alege scurtătura „To Dji Fly”. */
+const canSend = navigator.maxTouchPoints > 1 && !!navigator.canShare && !!navigator.share;
+async function send(jobs) {
+  const out = []; for (const j of jobs) out.push(await pack(j));
+  for (const [ext, type] of [['.kmz', 'application/vnd.google-earth.kmz'], ['.zip', 'application/zip']]) {
+    const files = out.map(([n, b]) => new File([b], n + ext, { type })); if (!navigator.canShare({ files })) continue;
+    try { await navigator.share({ files }); } catch (e) { if (e.name === 'NotAllowedError') hint('Safari nu a deschis meniul. Apasă încă o dată „Trimite”.', 6000); else if (e.name !== 'AbortError') hint('Trimiterea nu a reușit. Folosește „Salvează KMZ”.', 6000); } return;
+  }
+  hint('Browserul nu acceptă trimiterea acestui fișier. Folosește „Salvează KMZ”.', 7000);
+}
+/** Butoanele unei misiuni; jobs() întoarce misiunile sau nimic. */
+function pair2(a, b, jobs, off = false) {
+  const s = el('button', { textContent: b, disabled: off }), w = el('span', { className: 'row' }, s); s.onclick = () => { const j = jobs(); j && save(j[0]); };
+  if (canSend) { const t = el('button', { textContent: a, className: 'pri', disabled: off }); t.onclick = () => { const j = jobs(); j && send(j); }; w.prepend(t); } else s.className = 'pri'; return w;
+}
+function download(blob, name) { const a = el('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); hint('Fișierul este în Descărcări: ' + name, 6000); }
 async function give(blob, name) {
   const f = new File([blob], name, { type: blob.type });
   if (navigator.maxTouchPoints > 1 && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  const a = el('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); hint('Fișierul este în Descărcări: ' + name, 6000);
+  download(blob, name);
 }
 
 /* Terenuri salvate */
