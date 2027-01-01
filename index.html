@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ro"><head><meta charset="utf-8">
+<title>Planificator ortofoto</title>
+<meta name="claude:search" content="Planificator de zbor pentru ortofotoplan cu DJI Mini 4 Pro. Desenezi conturul terenului pe hartă sau lipești coordonate Stereo 70, alegi înălțimea și suprapunerea, iar pagina calculează liniile de zbor și scoate fișiere KMZ pentru DJI Fly. Hartă pe tot ecranul cu panou de setări alături; flight planner, mapping grid, waypoint mission generator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ortofoto">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b0e13);--ink:light-dark(#10151c,#eef2f7);--soft:light-dark(#55606e,#a3afbd);--zone:light-dark(#eef2ff,#171d29);--line:light-dark(#cfd6e2,#2d3646);--acc:light-dark(#1240e0,#8aa5ff);--on:light-dark(#fff,#0b0e13);--bad:light-dark(#b3141f,#ff8f8f);--badbg:light-dark(#fdeaea,#3a1519);--warnbg:light-dark(#fff3cf,#342a0c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 372px;grid-template-rows:minmax(0,1fr);overflow:hidden}
+#mapbox{position:relative}#map{position:absolute;inset:0;background:light-dark(#dfe4ea,#1b212b);z-index:0}
+#panel{overflow-y:auto;border-left:1px solid var(--line);padding:16px 18px 32px;-webkit-overflow-scrolling:touch}
+@media(max-width:820px){body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,52fr) minmax(0,48fr)}#panel{border-left:0;border-top:1px solid var(--line)}}
+h1{font-size:22px;line-height:1.1;margin:0 0 10px}h2{font-size:16px;margin:22px 0 8px}p{margin:6px 0}small,.soft{color:var(--soft);font-size:14px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;touch-action:manipulation}
+button.pri{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:600}button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--on)}button:disabled{opacity:.45}
+input:not([type=range],[type=checkbox]),select,textarea{min-height:44px;width:100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 10px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input[type=range]{width:100%;height:32px;accent-color:var(--acc);margin:0}input[type=checkbox]{width:24px;height:24px;accent-color:var(--acc);margin:0;flex:none}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1 1 auto}
+.f{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;margin:10px 0;align-items:center}.f>input[type=range],.f>select,.f>input:not([type=range]){grid-column:1/-1}.f output{font-weight:600;font-variant-numeric:tabular-nums}
+.ck{display:flex;gap:10px;align-items:center;min-height:44px}
+.tools{position:absolute;z-index:500;left:12px;right:12px;top:12px;display:flex;flex-wrap:wrap;gap:8px;pointer-events:none}.tools>*{pointer-events:auto;box-shadow:0 1px 5px #0005}
+#find{flex:1 1 190px;max-width:330px;display:flex;border-radius:8px}#find input{border-radius:8px 0 0 8px}#find button{flex:none;border-radius:0 8px 8px 0;border-left:0}
+#hint{position:absolute;z-index:500;left:12px;bottom:30px;max-width:min(430px,calc(100% - 24px));background:var(--bg);padding:10px 14px;border-radius:8px;box-shadow:0 1px 6px #0006}#hint:empty{display:none}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px;background:var(--zone);padding:14px;margin:0 -18px;padding-inline:18px}.nums b{display:block;font-size:22px;line-height:1.1;font-variant-numeric:tabular-nums}.nums span{font-size:13px;color:var(--soft)}
+.msg{padding:10px 12px;border-radius:8px;margin:8px 0;font-size:15px}.stop{background:var(--badbg);color:var(--bad);font-weight:600}.warn{background:var(--warnbg)}
+.part{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.part i{width:14px;height:36px;border-radius:3px;flex:none}.part div{flex:1}.part button{flex:none}
+details{border-top:1px solid var(--line);padding:4px 0}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}summary::after{content:"+";margin-left:auto;font-size:22px;font-weight:400}details[open]>summary::after{content:"–"}ol{padding-left:22px;margin:4px 0}li{margin:6px 0}a{color:var(--acc)}
+.leaflet-container{font:inherit}.leaflet-control-attribution{font-size:11px}
+.vx{border:3px solid #fff;background:#1240e0;border-radius:50%;box-shadow:0 0 3px #000}.vx.sel{background:#e3002b}.mid{border:2px solid #fff;background:#1240e099;border-radius:50%}.home{background:#e3002b;color:#fff;border:3px solid #fff;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:16px;box-shadow:0 0 4px #000}.me{background:#1a8cff;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 8px #1a8cff44}
+.gridtile{border:1px solid #8883;border-right:0;border-bottom:0}
+</style></head><body>
+<div id="mapbox"><div id="map" role="application" aria-label="Hartă"></div>
+<div class="tools">
+<form id="find"><input id="q" aria-label="Loc sau coordonate" placeholder="Loc sau coordonate" autocomplete="off"><button>Caută</button></form>
+<button id="draw" aria-pressed="false">Desenează</button><button id="home" aria-pressed="false">Decolare</button><button id="undo" disabled>Înapoi</button><button id="delv" hidden>Șterge punctul</button><button id="gps">Unde sunt</button><button id="fit">Tot terenul</button><button id="layer">Străzi</button>
+</div><div id="hint" role="status"></div></div>
+<main id="panel">
+<h1>Planificator ortofoto</h1>
+<div class="row"><input id="name" aria-label="Numele terenului" placeholder="Numele terenului" maxlength="40"></div>
+<div id="out"></div>
+
+<h2>Zbor</h2>
+<label class="f">Înălțime față de decolare<output id="o_h"></output><input type="range" id="h" min="15" max="120" step="1"></label>
+<label class="f">Fotografiere<select id="mode"><option value="through">Automat, din mers</option><option value="stop">Automat, cu oprire la fiecare punct</option><option value="interval">La interval, pornită de tine în DJI Fly</option></select></label>
+<label class="f" id="f_speed">Viteză maximă<output id="o_speed"></output><input type="range" id="speed" min="1" max="8" step="0.5"></label>
+<label class="f" id="f_interval">Interval între poze<select id="interval"><option value="2">2 s</option><option value="3">3 s</option><option value="5">5 s</option><option value="7">7 s</option></select></label>
+<label class="f">Cel mai înalt obstacol, în metri peste decolare<input id="obst" type="number" inputmode="decimal" min="0" max="200" placeholder="copaci, stâlpi, cabluri, clădiri"></label>
+
+<h2>Suprapunere</h2>
+<label class="f">Frontală<output id="o_front"></output><input type="range" id="front" min="60" max="90" step="1"></label>
+<label class="f">Laterală<output id="o_side"></output><input type="range" id="side" min="50" max="85" step="1"></label>
+<label class="ck"><input type="checkbox" id="cross">A doua trecere, încrucișată</label>
+<label class="ck"><input type="checkbox" id="margin">Depășește conturul, pentru margini curate</label>
+
+<h2>Teren</h2>
+<label class="ck"><input type="checkbox" id="follow">Urmărește panta terenului</label>
+<p class="soft" id="reliefTxt"></p>
+
+<details><summary>Setări avansate</summary>
+<label class="ck"><input type="checkbox" id="auto">Direcție automată, cu cele mai puține linii</label>
+<label class="f" id="f_angle">Direcția liniilor față de nord<output id="o_angle"></output><input type="range" id="angle" min="0" max="179" step="1"></label>
+<label class="f">Înclinarea camerei<output id="o_pitch"></output><input type="range" id="pitch" min="-90" max="-60" step="1"></label>
+<label class="f" id="f_pitch2">Înclinarea la a doua trecere<output id="o_pitch2"></output><input type="range" id="pitch2" min="-90" max="-45" step="1"></label>
+<label class="f">Rezoluția aleasă în DJI Fly<select id="mp"><option value="12">12 MP</option><option value="48">48 MP</option></select></label>
+<label class="f">Durata maximă pe baterie<output id="o_maxMin"></output><input type="range" id="maxMin" min="8" max="25" step="1"></label>
+</details>
+<details id="d_co"><summary>Contur din coordonate sau fișier</summary>
+<p class="soft">Un punct pe linie, în ordinea conturului. Stereo 70 (Nord Est) sau latitudine și longitudine.</p>
+<textarea id="coords" rows="5" aria-label="Coordonate" placeholder="327512.40 587210.15&#10;327498.02 587301.77&#10;327420.65 587290.30"></textarea>
+<div class="row" style="margin-top:8px"><button id="useco">Folosește coordonatele</button><button id="kmlb">Deschide KML sau GeoJSON</button></div><input type="file" id="kml" hidden aria-label="Fișier KML sau GeoJSON">
+</details>
+<details><summary>Terenuri salvate</summary><div class="row"><button id="save">Salvează terenul</button><button id="new">Teren nou</button></div><div id="list"></div></details>
+<details id="d_go"><summary>Înainte de zbor</summary>
+<ol><li>Fă întâi zborul de probă, într-un loc deschis, cu degetul pe pauză.</li>
+<li>Trimite KMZ-ul cu Punte KMZ. Închide complet DJI Fly, redeschide-l și deschide misiunea. Verifică traseul și înălțimea. Nu o edita și nu o salva în DJI Fly, pentru că poate rescrie traseul.</li>
+<li>Decolează exact din punctul marcat D. Înălțimile se măsoară de acolo.</li>
+<li>În DJI Fly: fotografie simplă, JPEG, 4:3, la rezoluția aleasă aici, zoom 1×, expunere și balans de alb blocate. <span id="shut"></span></li>
+<li>Setează înălțimea de întoarcere acasă peste cel mai înalt obstacol și limita de distanță peste cea a traseului. Lasă evitarea obstacolelor pornită.</li>
+<li id="ivTip">La fotografierea la interval, pornește declanșarea temporizată înainte să lansezi misiunea și oprește-o la final.</li>
+<li>Urmărește contorul de poze pe prima linie. Dacă nu crește în ritmul așteptat, oprește misiunea.</li>
+<li>Verifică zonele UAS și avizele pentru locul respectiv.</li></ol></details>
+<p class="soft" id="foot"></p>
+</main>
+<script src="vendor/leaflet.js"></script><script src="vendor/proj4.js"></script><script src="plan.js"></script><script src="kmz.js"></script><script src="app.js"></script>
+</body></html>

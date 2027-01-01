@@ -1,0 +1,154 @@
+/* Geometria misiunilor. Fără DOM și fără rețea, ca să poată fi testată separat.
+   Un plan este o listă de părți; fiecare parte are puncte {lat,lon,h,pitch,photo}.
+   Alte tipuri de misiune (obiect de arhitectură, light painting) pot produce
+   aceleași părți și folosesc apoi neschimbat kmz.js. */
+const Plan = (() => {
+  // Mini 4 Pro, obiectiv 24 mm echivalent: FOV diagonal 82,1°, cadru 4:3.
+  const DIAG = 2 * Math.tan(82.1 / 2 * Math.PI / 180);
+  const CAM = { across: DIAG * 0.8, along: DIAG * 0.6, px: { 12: 4032, 48: 8064 }, interval: { 12: 2, 48: 5 } };
+  const MAX_POINTS = 200, MAX_H = 120, VMIN = 0.5, VMAX = 10, ACC = 2, HOVER = 1, CLIMB = 3;
+  const rad = Math.PI / 180;
+
+  function frame(poly) {
+    const la0 = poly.reduce((s, p) => s + p[0], 0) / poly.length, lo0 = poly.reduce((s, p) => s + p[1], 0) / poly.length;
+    const s = Math.sin(la0 * rad), w = Math.sqrt(1 - 0.00669437999 * s * s);
+    const kx = 6378137 / w * Math.cos(la0 * rad) * rad, ky = 6378137 * (1 - 0.00669437999) / (w * w * w) * rad;
+    return { to: p => [(p[1] - lo0) * kx, (p[0] - la0) * ky], from: q => [la0 + q[1] / ky, lo0 + q[0] / kx] };
+  }
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  function area(q) { let s = 0; q.forEach((p, i) => { const n = q[(i + 1) % q.length]; s += p[0] * n[1] - n[0] * p[1]; }); return Math.abs(s) / 2; }
+  function crosses(q) {
+    const o = (a, b, c) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])), n = q.length;
+    for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const a = q[i], b = q[(i + 1) % n], c = q[j], d = q[(j + 1) % n];
+      if (o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b)) return true;
+    }
+    return false;
+  }
+  // unghi: direcția de zbor în grade față de nord. În (u,v), u este de-a lungul liniei.
+  const rot = (q, deg) => { const s = Math.sin(deg * rad), c = Math.cos(deg * rad); return q.map(p => [p[0] * s + p[1] * c, p[0] * c - p[1] * s]); };
+  const unrot = (p, deg) => { const s = Math.sin(deg * rad), c = Math.cos(deg * rad); return [p[0] * s + p[1] * c, p[0] * c - p[1] * s]; };
+  function bestAngle(q) {
+    let best = 0, w = Infinity;
+    q.forEach((p, i) => {
+      const n = q[(i + 1) % q.length]; if (dist(p, n) < 0.5) return;
+      const a = (Math.atan2(n[0] - p[0], n[1] - p[1]) / rad + 360) % 180, v = rot(q, a).map(x => x[1]);
+      const k = Math.max(...v) - Math.min(...v); if (k < w - 0.01) { w = k; best = a; }
+    });
+    return best;
+  }
+  // Întinderea pe u a terenului aflat la cel mult m metri de linia v.
+  function extent(r, v, m) {
+    let lo = Infinity, hi = -Infinity; const add = u => { lo = Math.min(lo, u); hi = Math.max(hi, u); };
+    r.forEach((a, i) => {
+      const b = r[(i + 1) % r.length];
+      if (Math.abs(a[1] - v) <= m) add(a[0]);
+      for (const w of [v - m, v + m]) if ((a[1] - w) * (b[1] - w) < 0) add(a[0] + (b[0] - a[0]) * (w - a[1]) / (b[1] - a[1]));
+    });
+    return lo <= hi ? [lo, hi] : null;
+  }
+  function lines(q, angle, step, gap, margin) {
+    const r = rot(q, angle), v = r.map(p => p[1]), lo = Math.min(...v), hi = Math.max(...v), W = hi - lo;
+    const n = Math.max(1, Math.ceil(W / gap - 1e-6)) + (margin ? 1 : 0), v0 = (lo + hi) / 2 - (n - 1) * gap / 2, out = [];
+    for (let k = 0; k < n; k++) {
+      const y = v0 + k * gap, e = extent(r, y, gap / 2 + margin * gap / 2) || extent(r, y, gap * 1.5); if (!e) continue;
+      const len = e[1] - e[0] + 2 * margin * step, c = (e[0] + e[1]) / 2;
+      const m = Math.max(1, Math.ceil(len / step - 1e-6));
+      out.push({ ends: [[c - m * step / 2, y], [c + m * step / 2, y]], m, angle });
+    }
+    return out;
+  }
+
+  /** dem(lat,lon) întoarce cota terenului sau null. takeoff: [lat,lon] sau null. */
+  function make(poly, o, takeoff, dem) {
+    const warn = [], stop = [], f = frame(poly), q = poly.map(f.to), h = +o.h;
+    if (crosses(q)) return { stop: ['Conturul se intersectează cu el însuși. Mută punctele.'], warn, parts: [] };
+    const A = area(q); if (A < 20) return { stop: ['Conturul este prea mic.'], warn, parts: [] };
+    const across = CAM.across * h, along = CAM.along * h, gsd = across / CAM.px[o.mp] * 100;
+    const step = along * (1 - o.front / 100), gap = across * (1 - o.side / 100);
+    if (A / (step * gap) > 20000) return { stop: ['Terenul este prea mare pentru această înălțime și suprapunere.'], warn, parts: [] };
+    const minT = CAM.interval[o.mp], T = o.mode === 'interval' ? +o.interval : minT + 0.5;
+    if (o.mode === 'interval' && T < minT) stop.push(`La ${o.mp} MP intervalul minim din DJI Fly este de ${minT} s.`);
+    const vcam = step / T, v = Math.max(VMIN, Math.floor((o.mode === 'interval' ? vcam : o.mode === 'stop' ? o.speed : Math.min(vcam, o.speed)) * 10) / 10);
+    if (o.mode === 'interval' && vcam > VMAX) stop.push('Viteza cerută de interval trece de 10 m/s. Alege un interval mai lung.');
+    if (vcam < VMIN && o.mode !== 'stop') stop.push('Pozele ar fi prea dese pentru cameră. Mărește înălțimea sau micșorează suprapunerea frontală.');
+    const angle = o.angle == null ? bestAngle(q) : +o.angle;
+    const to = takeoff && f.to(takeoff), home = to || q[0];
+    const z = (p) => { if (!dem) return null; const g = f.from(p); return dem(g[0], g[1]); }, z0 = to ? z(to) : null;
+    const follow = o.follow && z0 != null;
+    if (o.follow && !to) stop.push('Pentru urmărirea terenului pune întâi punctul de decolare.');
+    else if (o.follow && z0 == null) stop.push('Cotele terenului nu sunt încărcate. Ai nevoie de internet sau oprește urmărirea terenului.');
+
+    const passes = [[angle, o.pitch]]; if (o.cross) passes.push([(angle + 90) % 180, o.pitch2]);
+    let route = [], at = home;
+    for (const [a, pitch] of passes) {
+      let L = lines(q, a, step, gap, o.margin).map(l => ({ ...l, pitch, ends: l.ends.map(p => unrot(p, a)) }));
+      const opts = [[0, 0], [0, 1], [1, 0], [1, 1]].map(([rev, flip]) => { const l = rev ? L[L.length - 1] : L[0]; return { rev, flip, d: dist(at, l.ends[flip]) }; }).sort((x, y) => x.d - y.d)[0];
+      if (opts.rev) L.reverse();
+      L.forEach((l, i) => { if ((i + opts.flip) % 2) l.ends.reverse(); });
+      route.push(...L); at = route[route.length - 1].ends[1];
+    }
+    // Punctele fiecărei linii
+    let loAgl = Infinity, hiAgl = -Infinity, zmin = Infinity, zmax = -Infinity;
+    for (const l of route) {
+      const [a, b] = l.ends, k = o.mode !== 'interval' ? l.m : follow ? Math.max(1, Math.ceil(dist(a, b) / 40)) : 1; l.pts = [];
+      for (let i = 0; i <= k; i++) {
+        const p = [a[0] + (b[0] - a[0]) * i / k, a[1] + (b[1] - a[1]) * i / k], g = f.from(p), c = z(p);
+        const hh = follow && c != null ? Math.round((h + c - z0) * 10) / 10 : h;
+        if (follow && c == null) l.bad = 1;
+        if (c != null && z0 != null) { const e = hh + z0 - c; loAgl = Math.min(loAgl, e); hiAgl = Math.max(hiAgl, e); zmin = Math.min(zmin, c - z0); zmax = Math.max(zmax, c - z0); }
+        l.pts.push({ xy: p, lat: g[0], lon: g[1], h: hh, pitch: l.pitch, photo: o.mode !== 'interval', start: i === 0 });
+      }
+      l.len = dist(a, b); l.photos = o.mode === 'interval' ? Math.floor(l.len / step + 1e-6) + 1 : l.pts.length;
+    }
+    if (route.some(l => l.bad)) stop.push('Lipsesc cote pentru o parte din teren.');
+    // O linie mai lungă decât o misiune se taie, cu un punct comun.
+    route = route.flatMap(l => { if (l.pts.length <= MAX_POINTS) return [l]; const r = []; for (let i = 0; i < l.pts.length - 1; i += MAX_POINTS - 1) { const pts = l.pts.slice(i, i + MAX_POINTS).map(p => ({ ...p })); pts[0].start = true; r.push({ ...l, pts, len: dist(pts[0].xy, pts[pts.length - 1].xy), photos: pts.length }); } return r; });
+    const leg = d => d / v + (o.mode === 'through' ? 0 : v / ACC);
+    const lineT = l => o.mode === 'interval' ? leg(l.len) : o.mode === 'stop' ? (l.pts.length - 1) * leg(l.len / (l.pts.length - 1)) + l.pts.length * (HOVER + 1) : leg(l.len);
+    const cost = L => {   // secunde, de la decolare la aterizare
+      let t = Math.max(h, 5) / CLIMB * 2 + 15 + (dist(home, L[0].pts[0].xy) + dist(L[L.length - 1].pts.at(-1).xy, home)) / Math.min(v, 5), d = 0;
+      L.forEach((l, i) => { t += lineT(l); d += l.len; if (i) { const g = dist(L[i - 1].pts.at(-1).xy, l.pts[0].xy); d += g; t += leg(g) + 3; } });
+      return { t, d };
+    };
+    const cap = o.maxMin * 60;
+    // O linie care singură depășește limita pe baterie se împarte în două, cu un punct comun.
+    for (let i = 0; i < route.length; i++) while (cost([route[i]]).t > cap && route[i].len > 100) {
+      const l = route[i]; let k = l.pts.length >> 1;
+      if (l.pts.length === 2) { const [a, b] = l.pts, m = [(a.xy[0] + b.xy[0]) / 2, (a.xy[1] + b.xy[1]) / 2], g = f.from(m); l.pts.splice(1, 0, { ...a, xy: m, lat: g[0], lon: g[1], h: (a.h + b.h) / 2 }); k = 1; }
+      const cut = pts => { const d = dist(pts[0].xy, pts.at(-1).xy); return { ...l, pts, len: d, photos: o.mode === 'interval' ? Math.floor(d / step + 1e-6) + 1 : pts.length }; };
+      route.splice(i, 1, cut(l.pts.slice(0, k + 1)), cut(l.pts.slice(k).map((p, j) => j ? p : { ...p, start: true })));
+    }
+    const split = lim => { const P = []; let cur = []; for (const l of route) { const n = [...cur, l]; if (cur.length && (n.reduce((s, x) => s + x.pts.length, 0) > MAX_POINTS || cost(n).t > lim)) { P.push(cur); cur = [l]; } else cur = n; } P.push(cur); return P; };
+    let P = split(cap);
+    if (P.length > 1) { let a = 0, b = cap; for (let i = 0; i < 14; i++) { const m = (a + b) / 2; split(m).length <= P.length ? b = m : a = m; } P = split(b); }
+    const parts = P.map(L => { const c = cost(L); return { pts: L.flatMap(l => l.pts), photos: L.reduce((s, l) => s + l.photos, 0), lines: L.length, dist: c.d, time: c.t, over: c.t > cap }; });
+    if (parts.some(p => p.over)) warn.push('O singură linie durează mai mult decât limita pe baterie. Zboară mai sus sau schimbă direcția.');
+
+    const top = Math.max(...route.flatMap(l => l.pts.map(p => p.h))), low = Math.min(...route.flatMap(l => l.pts.map(p => p.h)));
+    if (h > MAX_H || hiAgl > MAX_H + 0.5) stop.push(`Înălțimea deasupra terenului trece de ${MAX_H} m (maximum ${Math.round(Math.max(h, isFinite(hiAgl) ? hiAgl : 0))} m).`);
+    if (isFinite(loAgl) && loAgl < 10) stop.push(`Drona ar ajunge la ${Math.round(loAgl)} m de teren. Ridică zborul sau pornește urmărirea terenului.`);
+    if (low < 5) stop.push(`Un punct are ${low} m față de decolare. Decolează dintr-un loc mai jos.`);
+    if (o.obst > 0 && low - o.obst < 10) stop.push(`Cel mai jos punct al traseului este la ${Math.round(low)} m, iar obstacolul la ${o.obst} m. Lasă cel puțin 10 m între ele.`);
+    if (!(o.obst > 0)) warn.push('Nu ai completat cel mai înalt obstacol. Programul nu vede copaci, stâlpi, cabluri sau clădiri.');
+    if (!to) warn.push('Pune punctul de decolare: toate înălțimile se măsoară de acolo.');
+    if (!follow && isFinite(loAgl)) {
+      const fo = a => Math.round((1 - step / (CAM.along * a)) * 100), so = a => Math.round((1 - gap / (CAM.across * a)) * 100);
+      if (loAgl < h * 0.9) warn.push(`Pe partea cea mai înaltă a terenului suprapunerea scade la ${fo(loAgl)}% frontal și ${so(loAgl)}% lateral.`);
+    }
+    const far = Math.max(...route.flatMap(l => l.ends.map(p => dist(home, p))));
+    if (far > 400) warn.push(`Cel mai îndepărtat punct este la ${Math.round(far)} m. Drona trebuie să rămână la vedere.`);
+    if (o.front < 70 || o.side < 60) warn.push('Suprapunere mică pentru reconstrucție. Recomandat: cel puțin 75% frontal și 65% lateral.');
+    if (o.mode === 'through' && vcam < o.speed - 0.05) warn.push(`Viteza este limitată la ${v} m/s, ca aparatul să aibă ${T} s între poze.`);
+    const photos = parts.reduce((s, p) => s + p.photos, 0);
+    return { stop, warn, parts, angle, area: A, gsd, step, gap, across, along, speed: v, T, photos, lines: route.length, far, follow,
+      time: parts.reduce((s, p) => s + p.time, 0), dist: parts.reduce((s, p) => s + p.dist, 0), top, low,
+      relief: isFinite(zmin) ? [zmin, zmax] : null, agl: isFinite(loAgl) ? [loAgl, hiAgl] : null,
+      shutter: o.mode === 'stop' ? 0 : v / (gsd / 100) };
+  }
+  /** Pătrat de probă, aliniat la nord, în jurul decolării. */
+  function square(c, side) { const f = frame([c]), s = side / 2; return [[-s, -s], [s, -s], [s, s], [-s, s]].map(f.from); }
+  return { make, square, frame, area, CAM, MAX_POINTS };
+})();
+if (typeof module !== 'undefined') module.exports = Plan;
