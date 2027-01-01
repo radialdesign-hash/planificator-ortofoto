@@ -31,5 +31,7 @@ const inside = (q, p) => { let c = false; for (let i = 0, j = q.length - 1; i < 
   A(Plan.make(q, { ...B, obst: 45 }, q[0], null).stop.length); A(Plan.make(q, { ...B, follow: true }, null, dem).stop.length);
   A(Plan.make(q, { ...B, mode: 'interval', mp: 48, interval: 2 }, q[0], null).stop.length); A(Plan.make([q[0], q[2], q[1], q[3]], B, q[0], null).stop.length);
   for (const mode of ['through', 'stop', 'interval']) { const p = Plan.make(q, { ...B, mode, cross: true }, q[0], null); const b = await Kmz.zip(Kmz.xml({ name: 'Teren <"ș&', pts: p.parts[0].pts, speed: p.speed, mode, now: 1767000000000 })); fs.writeFileSync(`/tmp/out/${mode}.kmz`, Buffer.from(await b.arrayBuffer())); }
+  { const k = Kmz.xml({ name: 'x', pts: s.parts[0].pts, speed: 2, mode: 'stop', now: 1 }), C = require('../citeste.js'), u = await C.unzip(await (await Kmz.zip(k)).arrayBuffer()); A.deepEqual(u, k); await A.rejects(C.unzip(new ArrayBuffer(40)));
+    const c = C.cone(90, 0, 10)[4], d = C.cone(139, -90, 10); A(Math.abs(c[0] - 10) < 1e-9 && Math.abs(c[1]) < 1e-9 && Math.abs(d[4][2] + 10) < 1e-9); }
   console.log('OK');
 })().catch(e => { console.error(e); process.exit(1); });
