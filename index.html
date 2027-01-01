@@ -5,7 +5,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ortofoto">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
-<link rel="stylesheet" href="vendor/leaflet.css?v=5">
+<link rel="stylesheet" href="vendor/leaflet.css?v=6">
+<script>
+/* Diagnostic: pornește înaintea aplicației, ca să arate o eroare și când restul paginii nu merge. */
+var APPV = 6, APP_OK = false, DG = { err: '', last: '' };
+DG.show = function () { var e = document.getElementById('dg'); if (e) e.textContent = 'Versiunea ' + APPV + '. Ultima atingere: ' + (DG.last || 'niciuna') + '. Erori: ' + (DG.err || 'niciuna') + '.'; };
+DG.fail = function (m) { DG.err = String(m).slice(0, 160); DG.show(); };
+DG.clean = async function () { try { for (var r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (var k of await caches.keys()) if (/^app-/.test(k)) await caches.delete(k); } catch (e) { } location.replace(location.pathname + '?r=' + Date.now()); };
+addEventListener('error', function (e) { if (e.message) DG.fail(e.message + ' (' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || 0) + ')'); else if (e.target && e.target.tagName === 'SCRIPT') DG.fail('nu s-a încărcat ' + e.target.src.split('/').pop()); }, true);
+addEventListener('unhandledrejection', function (e) { DG.fail(e.reason && e.reason.message || e.reason); });
+addEventListener('pointerdown', function (e) { var t = e.target, b = t.closest && t.closest('button'); DG.last = ({ touch: 'deget', pen: 'creion', mouse: 'mouse' }[e.pointerType] || e.pointerType) + ', ' + (b ? 'butonul ' + (b.textContent || '').slice(0, 20) : t.closest && t.closest('#v3') ? 'vederea 3D' : t.closest && t.closest('#map') ? 'hartă' : 'panou') + ', ' + new Date().toLocaleTimeString('ro-RO'); DG.show(); }, true);
+addEventListener('load', function () { DG.show(); document.getElementById('dgb').onclick = document.getElementById('deadb').onclick = DG.clean; setTimeout(function () { if (!APP_OK) document.getElementById('dead').hidden = false; }, 1500); });
+</script>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0b0e13);--ink:light-dark(#10151c,#eef2f7);--soft:light-dark(#55606e,#a3afbd);--zone:light-dark(#eef2ff,#171d29);--line:light-dark(#cfd6e2,#2d3646);--acc:light-dark(#1240e0,#8aa5ff);--on:light-dark(#fff,#0b0e13);--bad:light-dark(#b3141f,#ff8f8f);--badbg:light-dark(#fdeaea,#3a1519);--warnbg:light-dark(#fff3cf,#342a0c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -36,13 +47,14 @@ details{border-top:1px solid var(--line);padding:4px 0}summary{min-height:44px;d
 .vx{border:3px solid #fff;background:#1240e0;border-radius:50%;box-shadow:0 0 3px #000}.vx.sel{background:#e3002b}.mid{border:2px solid #fff;background:#1240e099;border-radius:50%}.home{background:#e3002b;color:#fff;border:3px solid #fff;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:16px;box-shadow:0 0 4px #000}.me{background:#1a8cff;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 8px #1a8cff44}
 #v3{position:absolute;inset:0;z-index:900;background:#8b9480}#v3[hidden]{display:none}#v3map{position:absolute;inset:0;color:#10151c}#n3{position:absolute;left:12px;bottom:34px;max-width:min(400px,calc(100% - 80px));margin:0;padding:8px 12px;border-radius:8px;background:var(--bg);font-size:14px;z-index:2}#n3:empty{display:none}#v3map .maplibregl-ctrl button{min-height:0;width:44px;height:44px;border:0;padding:0}
 .viz #draw,.viz #undo,.viz #delv,#plan[hidden],#mis[hidden]{display:none}#mlist small{display:block}#mlist strong{overflow-wrap:anywhere;line-height:1.25;display:block}
+#map,#v3map{-webkit-touch-callout:none;touch-action:none}#dead{position:absolute;z-index:950;left:12px;right:12px;top:130px}#dead[hidden]{display:none}#draw.look{outline:4px solid #ffe100;outline-offset:2px}
 .gridtile{border:1px solid #8883;border-right:0;border-bottom:0}
 </style></head><body>
 <div id="mapbox"><div id="map" role="application" aria-label="Hartă"></div>
 <div class="tools">
 <form id="find"><input id="q" aria-label="Loc sau coordonate" placeholder="Loc sau coordonate" autocomplete="off"><button>Caută</button></form>
-<button id="draw" aria-pressed="false">Desenează</button><button id="home" aria-pressed="false">Decolare</button><button id="undo" disabled>Înapoi</button><button id="delv" hidden>Șterge punctul</button><button id="gps">Unde sunt</button><button id="fit">Tot terenul</button><button id="layer">Străzi</button><button id="kmzb">Deschide KMZ</button><button id="b3" disabled>3D</button>
-</div><div id="v3" hidden><div id="v3map" aria-label="Vedere 3D"></div><div class="tools"><button id="x3" class="pri">Înapoi la hartă</button><button id="fit3">Tot traseul</button></div><p id="n3"></p></div><div id="hint" role="status"></div></div>
+<button id="draw" aria-pressed="false">Desenează</button><button id="home" aria-pressed="false">Decolare</button><button id="undo" disabled>Înapoi</button><button id="delv" hidden>Șterge punctul</button><button id="gps">Unde sunt</button><button id="fit">Tot terenul</button><button id="layer">Străzi</button><button id="kmzb">Deschide KMZ</button><button id="b3">3D</button>
+</div><div id="v3" hidden><div id="v3map" aria-label="Vedere 3D"></div><div class="tools"><button id="x3" class="pri">Înapoi la hartă</button><button id="fit3">Tot traseul</button></div><p id="n3"></p></div><div id="hint" role="status"></div><div id="dead" class="msg stop" hidden>Aplicația nu a pornit complet, așa că harta și butoanele nu răspund. <button id="deadb">Reîncarcă aplicația</button></div></div>
 <main id="panel">
 <h1>Planificator ortofoto</h1>
 <input type="file" id="kmz" multiple hidden aria-label="Fișiere KMZ cu misiuni">
@@ -95,6 +107,7 @@ details{border-top:1px solid var(--line);padding:4px 0}summary{min-height:44px;d
 <li>Verifică zonele UAS și avizele pentru locul respectiv.</li></ol></details>
 </div>
 <p class="soft" id="foot"></p>
+<p class="soft" id="dg"></p><button id="dgb">Reîncarcă aplicația</button>
 </main>
-<script src="vendor/leaflet.js?v=5"></script><script src="vendor/proj4.js?v=5"></script><script src="plan.js?v=5"></script><script src="kmz.js?v=5"></script><script src="view3d.js?v=5"></script><script src="citeste.js?v=5"></script><script src="app.js?v=5"></script>
+<script src="vendor/leaflet.js?v=6"></script><script src="vendor/proj4.js?v=6"></script><script src="plan.js?v=6"></script><script src="kmz.js?v=6"></script><script src="view3d.js?v=6"></script><script src="citeste.js?v=6"></script><script src="app.js?v=6"></script>
 </body></html>

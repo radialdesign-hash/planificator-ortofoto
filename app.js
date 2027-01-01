@@ -1,4 +1,9 @@
 {
+const VER = 6;
+if (window.APPV !== VER) {   // pagina și scriptul sunt din versiuni diferite (cache): o singură reîncărcare curată
+  let t = 0; try { t = +sessionStorage.getItem('amestec') || 0; sessionStorage.setItem('amestec', t + 1); } catch { t = 1; }
+  if (t < 1) { location.replace(location.pathname + '?r=' + Date.now()); throw Error('versiuni amestecate'); }
+} else try { sessionStorage.removeItem('amestec'); } catch { }
 const $ = id => document.getElementById(id), LS = 'ortofoto.v1';
 const DEF = { h: 50, mode: 'through', speed: 4, interval: 2, obst: '', front: 80, side: 70, cross: false, margin: true, follow: false, auto: true, angle: 0, pitch: -90, pitch2: -70, mp: 12, maxMin: 18 };
 const COL = ['#ffe100', '#ff5ad1', '#4df0ff', '#ff9a3d', '#9dff57', '#c9a6ff'];
@@ -12,9 +17,11 @@ const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement
 const hint = (t, ms) => { clearTimeout(hintT); $('hint').textContent = t; if (ms) hintT = setTimeout(steady, ms); };
 function steady() {
   const n = C().poly.length; if (ms.length) return hint(tool === 'home' ? 'Atinge locul din care decolezi.' : 'Atinge un punct ca să vezi înălțimea și direcția camerei.');
-  hint(tool === 'draw' ? (n < 3 ? 'Atinge harta la colțurile terenului.' : 'Atinge pentru încă un colț sau apasă Gata.') : tool === 'home' ? 'Atinge locul din care decolezi.' : n ? '' : 'Caută locul, apoi apasă Desenează și atinge colțurile terenului.');
+  hint(tool === 'draw' ? (n < 3 ? (n ? `Colțul ${n} este pus. Atinge locul următorului.` : 'Atinge harta la fiecare colț al terenului, cu degetul sau creionul. Trage ca să muți harta.') : 'Atinge pentru încă un colț sau apasă Gata.') : tool === 'home' ? 'Atinge locul din care decolezi.' : n ? '' : 'Caută locul, apoi apasă Desenează și atinge colțurile terenului.');
 }
 
+/* Vârful creionului și degetul tremură câțiva pixeli. Cu pragul implicit de 3 px, Leaflet lua atingerea drept tragere și pierdea punctul. */
+if (navigator.maxTouchPoints > 1) L.Draggable.mergeOptions({ clickTolerance: 8 });
 /* Harta pornește mereu de la ultima poziție și ultimul zoom. */
 const map = L.map('map', { zoomControl: false, maxZoom: 21, tap: false, doubleClickZoom: false, preferCanvas: true }).setView(S.view.slice(0, 2), S.view[2]);
 L.control.zoom({ position: 'bottomright' }).addTo(map); L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map); map.attributionControl.setPrefix('');
@@ -67,7 +74,16 @@ function draw() {
 }
 function setTool(t) { tool = tool === t ? '' : t; $('draw').setAttribute('aria-pressed', tool === 'draw'); $('draw').textContent = tool === 'draw' ? 'Gata' : 'Desenează'; $('home').setAttribute('aria-pressed', tool === 'home'); steady(); }
 $('draw').onclick = () => setTool('draw'); $('home').onclick = () => setTool('home');
-map.on('click', e => { const p = [e.latlng.lat, e.latlng.lng]; if (ms.length) { if (tool === 'home') { mHome = p; setTool('home'); showM(); } } else if (tool === 'draw') { snap(); C().poly.push(p); edit(); } else if (tool === 'home') { snap(); C().home = p; setTool('home'); edit(); } else if (sel != null) { sel = null; draw(); } });
+let tapAt = 0, down = null; const fingers = new Set();
+const box = map.getContainer(), isMap = t => !t.closest('.leaflet-marker-icon,.leaflet-control,.leaflet-popup');
+box.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; if (e.isPrimary) fingers.clear(); fingers.add(e.pointerId); down = fingers.size === 1 && isMap(e.target) ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), ll: map.mouseEventToLatLng(e) } : null; }, true);
+addEventListener('pointercancel', e => { fingers.delete(e.pointerId); down = null; }, true);
+addEventListener('pointerup', e => {   // cu o unealtă activă, atingerea se recunoaște aici, fără să depindă de evenimentul click din Safari
+  fingers.delete(e.pointerId); const d = down; if (!d || d.id !== e.pointerId) return; down = null;
+  if (tool && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 16 && Date.now() - d.t < 1200) { tapAt = Date.now(); onTap(d.ll); }
+}, true);
+map.on('click', e => { if (Date.now() - tapAt > 700) onTap(e.latlng); });
+function onTap(q) { const p = [q.lat, q.lng]; if (ms.length) { if (tool === 'home') { mHome = p; setTool('home'); showM(); } } else if (tool === 'draw') { snap(); C().poly.push(p); edit(); } else if (tool === 'home') { snap(); C().home = p; setTool('home'); edit(); } else if (sel != null) { sel = null; draw(); } else if (!C().poly.length) { hint('Apasă întâi „Desenează”, apoi atinge colțurile terenului.', 6000); $('draw').classList.add('look'); setTimeout(() => $('draw').classList.remove('look'), 2500); } }
 $('undo').onclick = () => { const u = undo.pop(); if (u) [C().poly, C().home] = JSON.parse(u); sel = null; $('undo').disabled = !undo.length; edit(); };
 $('delv').onclick = () => { snap(); C().poly.splice(sel, 1); sel = null; edit(); };
 const fit = () => { if (ms.length) return fitM(); const P = [...C().poly, ...(C().home ? [C().home] : [])]; if (P.length > 1) map.fitBounds(P, { padding: [50, 70], maxZoom: 19 }); else hint('Nu există încă un teren pe hartă.', 3000); }; $('fit').onclick = fit;
@@ -82,7 +98,7 @@ function pair(line) {
   if (big.length >= 2) { const [N, E] = big, w = proj4('S70', 'WGS84', [E, N]); return w[1] > 43 && w[1] < 49 && w[0] > 19 && w[0] < 31 ? [w[1], w[0]] : null; }
   const g = m.filter((x, i) => m.length < 3 || i >= m.length - 2); return g.length === 2 && Math.abs(g[0]) <= 90 && Math.abs(g[1]) <= 180 && !Number.isInteger(g[0]) ? g : null;
 }
-function setPoly(P) { const a = P[0], b = P[P.length - 1]; if (P.length > 3 && Math.abs(a[0] - b[0]) < 1e-7 && Math.abs(a[1] - b[1]) < 1e-7) P.pop(); snap(); C().poly = P; sel = null; edit(); fit(); }
+function setPoly(P) { if (tool) setTool(tool); const a = P[0], b = P[P.length - 1]; if (P.length > 3 && Math.abs(a[0] - b[0]) < 1e-7 && Math.abs(a[1] - b[1]) < 1e-7) P.pop(); snap(); C().poly = P; sel = null; edit(); fit(); }
 $('useco').onclick = () => { const r = $('coords').value.split('\n').filter(x => x.trim()), P = r.map(pair), bad = P.findIndex(p => !p); if (bad >= 0) return hint(`Nu înțeleg linia ${bad + 1}: „${r[bad].slice(0, 40)}”.`, 7000); if (P.length < 3) return hint('Sunt necesare cel puțin 3 puncte.', 4000); setPoly(P); hint('Contur preluat. Verifică pe hartă că este în locul corect.', 5000); };
 $('kmlb').onclick = () => $('kml').click();
 $('kml').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const t = await f.text(); let P; if (t.trim()[0] === '{') { const walk = g => !g ? null : g.type === 'Polygon' ? g.coordinates[0] : g.type === 'MultiPolygon' ? g.coordinates[0][0] : g.type === 'LineString' ? g.coordinates : walk(g.geometry) || (g.features || g.geometries || []).map(walk).find(Boolean); P = walk(JSON.parse(t)); } else { const x = new DOMParser().parseFromString(t, 'text/xml'), c = x.querySelector('Polygon coordinates, LinearRing coordinates, LineString coordinates'); P = c.textContent.trim().split(/\s+/).map(s => s.split(',').map(Number)); } P = P.map(p => [+p[1], +p[0]]); if (P.length < 3 || P.length > 500 || P.flat().some(n => !isFinite(n)) || P.some(p => Math.abs(p[0]) > 85)) throw 0; setPoly(P); } catch { hint('Nu am găsit un contur în fișier. Merg KML (nu KMZ) și GeoJSON în grade.', 6000); } };
@@ -104,7 +120,7 @@ $('name').oninput = e => { C().name = e.target.value; store(); };
 const mm = s => s < 90 ? Math.round(s) + ' s' : Math.round(s / 60) + ' min';
 function calc(ask = true) {
   if (ask) askDem(); route.clearLayers(); plan = null; const P = C().poly, out = $('out'); out.textContent = '';
-  if (P.length < 3) { $('b3').disabled = true; if (!$('v3').hidden) close3(); out.append(el('p', { className: 'soft', textContent: 'Desenează terenul pe hartă sau introdu coordonatele lui. Calculele apar aici.' })); const b = el('button', { textContent: 'Arată un exemplu' }); b.onclick = () => { C().name = 'Exemplu'; C().home = [44.50790, 26.07300]; $('name').value = 'Exemplu'; setPoly([[44.50935, 26.07265], [44.50960, 26.07460], [44.50830, 26.07500], [44.50800, 26.07310]]); }; if (!P.length) out.append(b); $('reliefTxt').textContent = ''; return; }
+  if (P.length < 3) { if (!$('v3').hidden) close3(); out.append(el('p', { className: 'soft', textContent: 'Desenează terenul pe hartă sau introdu coordonatele lui. Calculele apar aici.' })); const b = el('button', { textContent: 'Arată un exemplu' }); b.onclick = () => { C().name = 'Exemplu'; C().home = [44.50790, 26.07300]; $('name').value = 'Exemplu'; setPoly([[44.50935, 26.07265], [44.50960, 26.07460], [44.50830, 26.07500], [44.50800, 26.07310]]); }; if (!P.length) out.append(b); $('reliefTxt').textContent = ''; return; }
   const dem = demState === 'ok' ? Dem.get : null; plan = Plan.make(P, opts(), C().home, dem); const p = plan;
   if (p.gsd) {
     const n = (v, t) => el('div', {}, el('b', { textContent: v }), el('span', { textContent: t }));
@@ -122,7 +138,7 @@ function calc(ask = true) {
     out.append(el('div', { className: 'part' }, sw, el('div', {}, el('strong', { textContent: p.parts.length > 1 ? `Misiunea ${i + 1}` : 'Misiunea' }), el('br'), el('small', { textContent: `${q.pts.length} puncte, ${q.photos} poze, ${mm(q.time)}` })), b));
   });
   if (canSend && p.parts.length > 1) { const a = el('button', { className: 'pri', textContent: `Trimite toate cele ${p.parts.length} misiuni`, disabled: p.stop.length > 0 }); a.style.width = '100%'; a.onclick = () => send(p.parts.map((q, i) => [q, p, i])); out.append(a); }
-  $('b3').disabled = !p.parts.length && !ms.length; if (!$('v3').hidden && !ms.length) p.parts.length ? View3d.update(scene()) : close3();
+  if (!$('v3').hidden && !ms.length) p.parts.length ? View3d.update(scene()) : close3();
   if (p.parts.length) {
     const g = el('button', { textContent: 'Fișier pentru Google Earth' }), v = el('button', { textContent: 'Vezi în 3D' }); v.onclick = open3; g.onclick = () => { const nm = fileName(); give(new Blob([View3d.kml(nm, plan, C().poly, home3(), cota(), COL)], { type: 'application/vnd.google-earth.kml+xml' }), nm + '_3D.kml'); };
     const r3 = el('div', { className: 'row' }, v, g); r3.style.margin = '6px 0 10px'; out.append(r3);
@@ -140,7 +156,7 @@ function scene() {
   return View3d.build(plan, C().poly, home3(), z, Dem.get, COL);
 }
 async function open3() {
-  if (ms.length ? !seen().length : !plan?.parts.length) return; $('v3').hidden = false; $('n3').textContent = 'Se încarcă vederea 3D…';
+  if (ms.length ? !seen().length : !plan?.parts.length) return hint(ms.length ? 'Bifează cel puțin o misiune.' : C().poly.length < 3 ? 'Pentru 3D, desenează întâi un teren sau deschide un KMZ.' : 'Nu există încă un traseu de arătat. Vezi mesajele din panou.', 6000); $('v3').hidden = false; $('n3').textContent = 'Se încarcă vederea 3D…';
   try { await View3d.open($('v3map'), scene()); } catch { close3(); hint('Vederea 3D nu s-a putut deschide. Verifică internetul și încearcă din nou.', 6000); }
 }
 function close3() { $('v3').hidden = true; View3d.close(); }
@@ -200,7 +216,7 @@ const warnM = m => [
   m.mode === 'start' && m.pts.some(p => p.h > 120) ? 'Depășește 120 m față de decolare.' : '', m.pts.length > 200 ? 'Are peste 200 de puncte, limita din DJI Fly.' : '', m.more ? 'Fișierul are mai multe trasee. Îl vezi doar pe primul.' : '', m.noWay ? 'Lipsește fișierul waylines.wpml, pe care îl execută drona.' : '',
   m.manual ? 'La unele puncte direcția camerei nu este dată în fișier.' : ''].filter(Boolean);
 function showM() {
-  const on = ms.length > 0; document.body.classList.toggle('viz', on); $('plan').hidden = on; $('mis').hidden = !on; $('fit').textContent = on ? 'Tot traseul' : 'Tot terenul'; $('b3').disabled = on ? !seen().length : !plan?.parts.length;
+  const on = ms.length > 0; document.body.classList.toggle('viz', on); $('plan').hidden = on; $('mis').hidden = !on; $('fit').textContent = on ? 'Tot traseul' : 'Tot terenul'; 
   for (const l of [lay, route]) on ? l.remove() : l.addTo(map); on ? mLay.addTo(map) : mLay.remove(); mLay.clearLayers(); const box = $('mlist'); box.textContent = ''; if (!on) return; askM();
   for (const m of ms) {
     const H = m.pts.map(p => p.h).filter(h => h != null), a = Math.min(...H), z = Math.max(...H), sw = el('i'), ck = el('input', { type: 'checkbox', checked: m.on }), x = el('button', { textContent: 'Închide' }), b = el('span', { className: 'row' }); sw.style.background = m.color; ck.setAttribute('aria-label', 'Arată ' + m.name);
@@ -222,7 +238,7 @@ function showM() {
 }
 function sceneM() {
   const z = mDem === 'ok' ? Dem.get(...mFirst()) : null, no = seen().some(m => m.noH);
-  $('n3').textContent = z == null ? (mDem === 'load' ? 'Se încarcă relieful…' : 'Fără relief: cotele au nevoie de internet.') : (no ? 'Atenție: punctele fără înălțime în fișier apar lipite de sol. ' : '') + (mHome ? 'Înălțimile sunt socotite de la punctul D.' : 'Decolarea nu e pusă: înălțimile sunt socotite de la solul de sub primul punct.') + ' Conturul alb arată încotro privește camera. Clădirile sunt orientative.';
+  $('n3').textContent = z == null ? (mDem === 'load' ? 'Se încarcă relieful…' : 'Fără relief: cotele au nevoie de internet.') : (no ? 'Atenție: punctele fără înălțime în fișier apar lipite de sol. ' : '') + (mHome ? 'Înălțimile sunt socotite de la punctul D.' : 'Decolarea nu e pusă: înălțimile sunt socotite de la solul de sub primul punct.') + ' Conturul alb arată încotro privește camera. Un deget mută harta, două o rotesc și o înclină. Clădirile sunt orientative.';
   return View3d.missions(seen(), mHome, z, Dem.get);
 }
 $('m3').onclick = open3; $('mall').onclick = () => closeM();
@@ -230,9 +246,11 @@ $('m3').onclick = open3; $('mall').onclick = () => closeM();
 /* Terenuri salvate */
 function list() { const L0 = $('list'); L0.textContent = ''; S.saved.forEach((s, i) => { const o = el('button', { textContent: 'Deschide' }), x = el('button', { textContent: 'Șterge' }); o.onclick = () => { snap(); S.cur = JSON.parse(JSON.stringify(s)); S.cur.o = { ...DEF, ...S.cur.o }; undo = []; $('undo').disabled = true; sel = null; form(); edit(); fit(); }; x.onclick = () => { if (x.textContent === 'Șterge') { x.textContent = 'Sigur?'; setTimeout(() => x.textContent = 'Șterge', 3000); return; } S.saved.splice(i, 1); store(); list(); }; L0.append(el('div', { className: 'part' }, el('div', { textContent: s.name || 'Fără nume' }), o, x)); }); if (!S.saved.length) L0.append(el('p', { className: 'soft', textContent: 'Niciun teren salvat încă. Terenul curent se păstrează singur.' })); }
 $('save').onclick = () => { if (C().poly.length < 3) return hint('Nu există încă un teren de salvat.', 3000); const c = JSON.parse(JSON.stringify(C())); c.name = c.name || 'Teren ' + (S.saved.length + 1); C().name = c.name; const i = S.saved.findIndex(s => s.name === c.name); i >= 0 ? S.saved[i] = c : S.saved.unshift(c); store(); form(); list(); hint(noStore ? 'Browserul nu permite salvarea aici.' : 'Salvat pe acest iPad: ' + c.name, 3000); };
-$('new').onclick = () => { snap(); S.cur = { name: '', poly: [], home: null, o: { ...C().o } }; sel = null; form(); edit(); };
+$('new').onclick = () => { snap(); S.cur = { name: '', poly: [], home: null, o: { ...C().o } }; sel = null; form(); edit(); if (tool !== 'draw') setTool('draw'); };
 
-layer(); form(); draw(); calc(); list(); steady();
+/* După închiderea tastaturii, Safari și Chrome pe iPad pot lăsa pagina deplasată, iar atingerile cad alături. */
+addEventListener('focusout', () => setTimeout(() => { if (!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) scrollTo(0, 0); }, 150));
+layer(); form(); draw(); calc(); list(); steady(); if (!C().poly.length) setTool('draw'); window.APP_OK = true;
 window.claude?.use?.('downloads').then(d => { saver = d; }).catch(() => { });
 if ('serviceWorker' in navigator && !window.claude && location.protocol === 'https:' || location.hostname === 'localhost') navigator.serviceWorker?.register('sw.js').catch(() => { });
 }
