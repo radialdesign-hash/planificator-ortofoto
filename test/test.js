@@ -1,5 +1,5 @@
 // node test.js : geometrie, suprapunere măsurată independent, KMZ
-const Plan = require('../plan.js'), Kmz = require('../app/kmz.js'), fs = require('fs'), A = require('assert');
+const Plan = require('../plan.js'), Kmz = require('../kmz.js'), fs = require('fs'), A = require('assert');
 const B = { h: 50, mode: 'through', speed: 4, interval: 2, obst: 15, front: 80, side: 70, cross: false, margin: true, follow: false, angle: null, pitch: -90, pitch2: -70, mp: 12, maxMin: 18 };
 const hav = (a, b) => { const r = Math.PI / 180, s = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lon - a.lon) * r / 2) ** 2; return 2 * 6371008.8 * Math.asin(Math.sqrt(s)); };
 const polys = { quad: [[44.50935, 26.07265], [44.50960, 26.07460], [44.50830, 26.07500], [44.50800, 26.07310]], L: [[45, 25], [45, 25.003], [45.0008, 25.003], [45.0008, 25.001], [45.002, 25.001], [45.002, 25]], tri: [[46, 24], [46.002, 24.0005], [46.0003, 24.003]], big: [[45, 25], [45, 25.008], [45.005, 25.008], [45.005, 25]], strip: [[45, 25], [45.0001, 25], [45.0001, 25.02], [45, 25.02]] };
