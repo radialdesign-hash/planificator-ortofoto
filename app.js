@@ -1,5 +1,5 @@
 {
-const VER = 17;
+const VER = 18;
 if (window.APPV !== VER) {   // pagina și scriptul sunt din versiuni diferite (cache): o singură reîncărcare curată
   let t = 0; try { t = +sessionStorage.getItem('amestec') || 0; sessionStorage.setItem('amestec', t + 1); } catch { t = 1; }
   if (t < 1) { location.replace(location.pathname + '?r=' + Date.now()); throw Error('versiuni amestecate'); }
@@ -114,7 +114,7 @@ map.on('click', e => { if (Date.now() - tapAt > 700) onTap(e.latlng); });
 function onTap(q) { const p = [q.lat, q.lng]; if (ms.length) { if (tool === 'home') { mHome = p; setTool('home'); showM(); } } else if (tool === 'draw') { snap(); C().poly.push(p); edit(); } else if (tool === 'home') { snap(); C().home = p; setTool('home'); edit(); } else if (sel != null) { sel = null; draw(); } else if (!C().poly.length) { hint('Apasă întâi „Desenează”, apoi atinge colțurile terenului.', 6000); $('draw').classList.add('look'); setTimeout(() => $('draw').classList.remove('look'), 2500); } }
 $('undo').onclick = () => { const u = undo.pop(); if (u) [C().poly, C().home] = JSON.parse(u); sel = null; $('undo').disabled = !undo.length; edit(); };
 $('delv').onclick = () => { snap(); C().poly.splice(sel, 1); sel = null; edit(); };
-const fit = () => { if (ms.length) return fitM(); const P = [...C().poly, ...(C().home ? [C().home] : [])]; if (P.length > 1) map.fitBounds(P, { ...(phone.matches ? { paddingTopLeft: [30, 80], paddingBottomRight: [55, 75] } : { padding: [50, 70] }), maxZoom: 19 }); else hint('Nu există încă un teren pe hartă.', 3000); }; $('fit').onclick = fit;
+const fit = () => { if (ms.length) return fitM(); const P = [...C().poly, ...(C().home ? [C().home] : [])]; if (P.length > 1) map.fitBounds(P, { paddingTopLeft: [30, 80], paddingBottomRight: [55, 75], maxZoom: 19 }); else hint('Nu există încă un teren pe hartă.', 3000); }; $('fit').onclick = fit;
 let me; $('gps').onclick = () => { const no = () => hint('Nu am primit poziția. Verifică permisiunea de localizare din Safari sau caută locul după nume.', 6000); if (!navigator.geolocation) return no(); hint('Caut poziția…'); navigator.geolocation.getCurrentPosition(g => { const p = [g.coords.latitude, g.coords.longitude]; me?.remove(); me = L.marker(p, { icon: icon('me', 20), interactive: false }).addTo(map); map.setView(p, 18); hint(`Poziție cu precizie de ${ro(g.coords.accuracy)} m.`, 4000); }, no, { enableHighAccuracy: true, timeout: 15000 }); };
 
 /* Coordonate: Stereo 70 (EPSG:3844, precizie circa 3 m) sau grade */
