@@ -1,5 +1,5 @@
 {
-const VER = 12;
+const VER = 13;
 if (window.APPV !== VER) {   // pagina și scriptul sunt din versiuni diferite (cache): o singură reîncărcare curată
   let t = 0; try { t = +sessionStorage.getItem('amestec') || 0; sessionStorage.setItem('amestec', t + 1); } catch { t = 1; }
   if (t < 1) { location.replace(location.pathname + '?r=' + Date.now()); throw Error('versiuni amestecate'); }
@@ -7,9 +7,24 @@ if (window.APPV !== VER) {   // pagina și scriptul sunt din versiuni diferite (
 const $ = id => document.getElementById(id), LS = 'ortofoto.v1';
 const DEF = { h: 50, mode: 'through', speed: 4, interval: 2, obst: '', front: 80, side: 70, cross: false, margin: true, follow: false, auto: true, angle: 0, pitch: -90, pitch2: -70, mp: 12, maxMin: 18 };
 const COL = ['#ffe100', '#ff5ad1', '#4df0ff', '#ff9a3d', '#9dff57', '#c9a6ff'];
-let S = { view: [45.9, 25, 7], layer: 'sat', cur: { name: '', poly: [], home: null, o: { ...DEF } }, saved: [] };
-try { const x = JSON.parse(localStorage.getItem(LS)); if (x?.cur) S = { ...S, ...x, cur: { ...S.cur, ...x.cur, o: { ...DEF, ...x.cur.o } } }; } catch { }
-let noStore = false; const store = () => { try { localStorage.setItem(LS, JSON.stringify(S)); } catch { noStore = true; } };
+let S = { view: [45.9, 25, 7], layer: 'sat', cur: { name: '', poly: [], home: null, o: { ...DEF } } };
+/* Terenul în lucru și harta țin de fila aceasta (sessionStorage); o filă nouă pornește de la ultima stare scrisă în localStorage. */
+try { const x = JSON.parse(sessionStorage.getItem(LS) || localStorage.getItem(LS)); if (x?.cur) { const { saved, ...y } = x; S = { ...S, ...y, cur: { ...S.cur, ...x.cur, o: { ...DEF, ...x.cur.o } } }; } } catch { }
+let noStore = false; const store = () => { const t = JSON.stringify(S); try { sessionStorage.setItem(LS, t); } catch { } try { localStorage.setItem(LS, t); } catch { noStore = true; } };
+/* Terenurile salvate sunt comune tuturor filelor: se citesc din nou înainte de fiecare scriere, deci o filă veche nu le suprascrie.
+   Fiecare are t, ora salvării. gone: terenurile șterse, ca lista unei versiuni vechi a paginii să nu le readucă. */
+const LT = 'ortofoto.terenuri'; let mem = { items: [], gone: [] };
+const saved = {
+  read() {
+    let d = mem, old = [], nou = false; try { d = JSON.parse(localStorage.getItem(LT)) || { items: [], gone: [] }; old = JSON.parse(localStorage.getItem(LS))?.saved || []; } catch { }
+    for (const s of old) if (s?.poly && !d.items.some(x => x.name === s.name) && !d.gone.includes(JSON.stringify(s))) { d.items.push(s); nou = true; }
+    mem = d; if (nou) this.write(d); return d;
+  },
+  write(d) { mem = d; try { localStorage.setItem(LT, JSON.stringify(d)); } catch { noStore = true; } },
+  put(s) { const d = this.read(), i = d.items.findIndex(x => x.name === s.name); i >= 0 ? d.items[i] = s : d.items.unshift(s); this.write(d); },
+  del(name) { const d = this.read(), s = d.items.find(x => x.name === name); if (!s) return; d.items = d.items.filter(x => x !== s); d.gone = [JSON.stringify(s), ...d.gone].slice(0, 50); this.write(d); }
+};
+saved.read();   // mută lista din formatul vechi înainte ca store() să îl rescrie
 let ms = [], mHome = null, mDem = '', mKey = '';   // misiuni deschise din KMZ: rămân doar în memorie
 let plan = null, sel = null, tool = '', undo = [], saver = null, hintT;
 const C = () => S.cur, ro = (n, d = 0) => (Math.round(n * 10 ** d) / 10 ** d + 0).toLocaleString('ro-RO', { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -334,8 +349,18 @@ function sceneM() {
 $('m3').onclick = open3; $('mall').onclick = () => closeM();
 
 /* Terenuri salvate */
-function list() { const L0 = $('list'); L0.textContent = ''; S.saved.forEach((s, i) => { const o = el('button', { textContent: 'Deschide' }), x = el('button', { textContent: 'Șterge' }); o.onclick = () => { snap(); S.cur = JSON.parse(JSON.stringify(s)); S.cur.o = { ...DEF, ...S.cur.o }; undo = []; $('undo').disabled = true; sel = null; form(); edit(); fit(); }; x.onclick = () => { if (x.textContent === 'Șterge') { x.textContent = 'Sigur?'; setTimeout(() => x.textContent = 'Șterge', 3000); return; } S.saved.splice(i, 1); store(); list(); }; L0.append(el('div', { className: 'part' }, el('div', { textContent: s.name || 'Fără nume' }), o, x)); }); if (!S.saved.length) L0.append(el('p', { className: 'soft', textContent: 'Niciun teren salvat încă. Terenul curent se păstrează singur.' })); }
-$('save').onclick = () => { if (C().poly.length < 3) return hint('Nu există încă un teren de salvat.', 3000); const c = JSON.parse(JSON.stringify(C())); c.name = c.name || 'Teren ' + (S.saved.length + 1); C().name = c.name; const i = S.saved.findIndex(s => s.name === c.name); i >= 0 ? S.saved[i] = c : S.saved.unshift(c); store(); form(); list(); hint(noStore ? 'Browserul nu permite salvarea aici.' : 'Salvat pe acest iPad: ' + c.name, 3000); };
+function list() { const L0 = $('list'); L0.textContent = ''; const T = saved.read().items; T.forEach(s => { const o = el('button', { textContent: 'Deschide' }), x = el('button', { textContent: 'Șterge' }); o.onclick = () => { snap(); S.cur = JSON.parse(JSON.stringify(s)); S.cur.o = { ...DEF, ...S.cur.o }; S.cur.base = s.t || 0; delete S.cur.t; undo = []; $('undo').disabled = true; sel = null; form(); edit(); fit(); }; x.onclick = () => { if (x.textContent === 'Șterge') { x.textContent = 'Sigur?'; setTimeout(() => x.textContent = 'Șterge', 3000); return; } saved.del(s.name); list(); }; L0.append(el('div', { className: 'part' }, el('div', { textContent: s.name || 'Fără nume' }), o, x)); }); if (!T.length) L0.append(el('p', { className: 'soft', textContent: 'Niciun teren salvat încă. Terenul curent se păstrează singur.' })); }
+let over = '';
+$('save').onclick = () => {
+  if (C().poly.length < 3) return hint('Nu există încă un teren de salvat.', 3000);
+  const T = saved.read().items, c = JSON.parse(JSON.stringify(C())); if (!c.name) { let n = T.length + 1; while (T.some(s => s.name === 'Teren ' + n)) n++; c.name = 'Teren ' + n; }
+  const was = T.find(s => s.name === c.name);
+  if (was && (was.t || 0) !== c.base && over !== c.name) { over = c.name; setTimeout(() => over = '', 8000); return hint(`Există deja un teren salvat cu numele „${c.name}”, cu alt conținut. Schimbă numele sau apasă încă o dată „Salvează terenul” ca să îl înlocuiești.`, 8000); }
+  over = ''; delete c.base; c.t = Date.now(); saved.put(c); C().name = c.name; C().base = c.t; store(); form(); list(); hint(noStore ? 'Browserul nu permite salvarea aici.' : 'Salvat în acest browser: ' + c.name, 3000);
+};
+/* O salvare sau o ștergere din altă filă apare aici imediat; la revenirea într-o filă adormită lista se citește din nou. */
+addEventListener('storage', e => { if (!e.key || e.key === LT || e.key === LS && /"saved":\[\{/.test(e.newValue || '')) list(); });
+addEventListener('pageshow', e => e.persisted && list()); document.addEventListener('visibilitychange', () => document.hidden || list());
 $('new').onclick = () => { snap(); S.cur = { name: '', poly: [], home: null, o: { ...C().o } }; sel = null; form(); edit(); if (tool !== 'draw') setTool('draw'); };
 
 /* După închiderea tastaturii, Safari și Chrome pe iPad pot lăsa pagina deplasată, iar atingerile cad alături. */
