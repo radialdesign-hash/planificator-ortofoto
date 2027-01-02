@@ -1,5 +1,5 @@
 {
-const VER = 14;
+const VER = 15;
 if (window.APPV !== VER) {   // pagina și scriptul sunt din versiuni diferite (cache): o singură reîncărcare curată
   let t = 0; try { t = +sessionStorage.getItem('amestec') || 0; sessionStorage.setItem('amestec', t + 1); } catch { t = 1; }
   if (t < 1) { location.replace(location.pathname + '?r=' + Date.now()); throw Error('versiuni amestecate'); }
@@ -191,17 +191,20 @@ function modeBox(p) {
   }
   if (!p?.single) return;
   if (p.single.ok && p.parts.length > 1) box.append(el('p', { className: 'soft', textContent: `Punctele încap într-o singură misiune. Împărțirea în ${p.parts.length} vine de la durata maximă aleasă, ${o.maxMin} min pe baterie.` }));
-  if (!iv) { rc.append(el('p', { className: 'soft', textContent: 'Pozele sunt scrise în misiune. DJI Fly le face singur, la fiecare punct.' })); return; }
+  if (iv) {
   const t = bestT(p.step, p.speed); if (+o.interval > t && p.speed * t <= p.step + 1e-6) { const b = el('button', { textContent: `Pune intervalul de ${t} s` }); b.onclick = () => { o.interval = t; form(); calc(); store(); }; box.append(el('div', { className: 'msg warn' }, `La ${ro(p.speed, 1)} m/s, intervalul de ${o.interval} s este prea lung pentru suprapunerea cerută. `, el('br'), b)); }
   rc.append(el('div', { className: 'msg warn', textContent: 'Viraje noi, neîncercate în zbor. Verifică în DJI Fly că liniile sunt drepte, apoi zboară proba.' }));
-  const N3 = p.parts.map(q => ro(q.photos)), b = el('button', { type: 'button', id: 'rcb', textContent: 'Setări dronă' }), ol = el('ol', { id: 'rcl' }, ...[
-    `RC 2: Foto > Timed, ${o.interval} s, ${o.mp} MP, 4:3`, `Global Speed: ${ro(p.speed, 1)} m/s`, el('strong', { textContent: 'Pornește tu pozele, până la primul punct. Nu pornesc singure.' }),
-    `Contor: +1 la ${o.interval} s, circa ${N3.length > 1 ? N3.slice(0, -1).join(', ') + ' și ' + N3.at(-1) : N3[0]} poze`, 'Opriri scurte la capete: normale', 'Oprește pozele după ultima linie'].map(x => el('li', {}, x)));
+  }
+  const N3 = p.parts.map(q => ro(q.photos)), nr = `circa ${N3.length > 1 ? N3.slice(0, -1).join(', ') + ' și ' + N3.at(-1) : N3[0]} poze`, K = Drona.camera, W = Drona.px[o.mp], bold = t => el('strong', { textContent: t }), lst = (t, L) => el(t, {}, ...L.map(x => el('li', {}, x)));
+  const ol = el('div', { id: 'rcl' }, el('h3', { textContent: 'Cameră' }), lst('ul', [
+    `Rezoluție: ${o.mp} MP (${W} × ${W * 3 / 4})`, `Raport: ${K.raport}`, `Expunere: 1/${expo(p.shutter)} s sau mai scurtă`, `Distanță focală: ${K.focala} mm echivalent (real circa ${ro(K.focalaReala, 1)} mm), fixă; zoom 1×`, `Diafragmă: f/${ro(K.diafragma, 1)}, fixă`, `ISO ${K.iso}; focus și balans de alb blocate`]),
+    el('h3', { textContent: 'Zbor' }), lst('ol', iv ? [`RC 2: Foto > Timed, ${o.interval} s`, `Global Speed: ${ro(p.speed, 1)} m/s`, bold('Pornește tu pozele, până la primul punct. Nu pornesc singure.'), `Contor: +1 la ${o.interval} s, ${nr}`, 'Opriri scurte la capete: normale', 'Oprește pozele după ultima linie']
+      : ['RC 2: Foto > Single', `Global Speed: ${ro(p.speed, 1)} m/s`, 'Pozele pornesc singure, la fiecare punct', `Contor: ${nr}`])), b = el('button', { type: 'button', id: 'rcb', textContent: 'Setări dronă' });
   const sync = () => { ol.hidden = !rcOpen; b.setAttribute('aria-expanded', rcOpen); }; b.setAttribute('aria-controls', 'rcl'); b.onclick = () => { rcOpen = !rcOpen; sync(); }; sync(); rc.append(b, ol);
 }
 
 /* Timp de zbor: glisorul pe zone, etapele și viteza pentru un singur zbor */
-const expo = s => Math.max(100, Math.ceil(s / .5 / 50) * 50), ZN = ['Verde', 'Galben', 'Roșu'], ms1 = s => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`, zoneOf = m => m <= Drona.zone[0] ? 0 : m <= Drona.zone[1] ? 1 : 2;
+const expo = s => Drona.timpi.find(t => t >= s / .5) ?? Drona.timpi.at(-1), ZN = ['Verde', 'Galben', 'Roșu'], ms1 = s => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`, zoneOf = m => m <= Drona.zone[0] ? 0 : m <= Drona.zone[1] ? 1 : 2;
 { // bara colorată stă sub glisor; lățimile urmează minutele
   const f = document.querySelector('.num.wide'), R = $('maxMin'), [a, b] = Drona.minute, E = [a, ...Drona.zone], bar = el('div', { className: 'zbar' }), pct = m => (m - a) / (b - a) * 100;
   const seg = el('div', { className: 'zseg' }, ...['Sigur', 'La limită', 'Pericol'].map((t, i) => { const d = el('span', { className: 'z' + i, textContent: t }); d.style.width = (pct(E[i + 1]) - pct(E[i])) + '%'; return d; }));
@@ -234,7 +237,7 @@ function calc(ask = true) {
   if (p.gsd) {
     const n = (v, t) => el('div', {}, el('b', { textContent: v }), el('span', { textContent: t }));
     out.append(el('div', { className: 'nums' }, n(ro(p.photos), 'fotografii'), n(mm(p.time), p.parts.length > 1 ? `zbor, ${p.parts.length} baterii` : 'zbor, o baterie'), n(p.area < 1e4 ? ro(p.area) + ' m²' : ro(p.area / 1e4, 2) + ' ha', 'suprafață'), n(ro(p.lines), 'linii'), n(ro(p.front) + '%', 'suprapunere frontală'), n(p.dist < 1e3 ? ro(p.dist) + ' m' : ro(p.dist / 1e3, 1) + ' km', 'de zburat')));
-    $('shut').textContent = p.shutter ? `Timp de expunere de cel mult 1/${Math.max(100, Math.ceil(p.shutter / .5 / 50) * 50)} s, ca imaginea să nu fie mișcată.` : '';
+    $('shut').textContent = p.shutter ? `Timp de expunere de cel mult 1/${expo(p.shutter)} s, ca imaginea să nu fie mișcată.` : '';
   }
   p.stop.forEach(t => out.append(el('div', { className: 'msg stop', textContent: t }))); p.warn.forEach(t => out.append(el('div', { className: 'msg warn', textContent: t })));
   p.parts.forEach((q, i) => {

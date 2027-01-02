@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ortofoto">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
-<link rel="stylesheet" href="vendor/leaflet.css?v=14">
+<link rel="stylesheet" href="vendor/leaflet.css?v=15">
 <script>
 /* Diagnostic: pornește înaintea aplicației, ca să arate o eroare și când restul paginii nu merge. */
-var APPV = 14, APP_OK = false, DG = { err: '', last: '' };
+var APPV = 15, APP_OK = false, DG = { err: '', last: '' };
 DG.show = function () { var e = document.getElementById('dg'); if (e) e.textContent = 'Versiunea ' + APPV + '. Ultima atingere: ' + (DG.last || 'niciuna') + '. Erori: ' + (DG.err || 'niciuna') + '.'; };
 DG.fail = function (m) { DG.err = String(m).slice(0, 160); DG.show(); };
 DG.clean = async function () { try { for (var r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (var k of await caches.keys()) if (/^app-/.test(k)) await caches.delete(k); } catch (e) { } location.replace(location.pathname + '?r=' + Date.now()); };
@@ -47,7 +47,7 @@ details{border-top:1px solid var(--line);padding:4px 0}summary{min-height:44px;d
 .vx{border:3px solid #fff;background:#1240e0;border-radius:50%;box-shadow:0 0 3px #000}.vx.sel{background:#e3002b}.mid{border:2px solid #fff;background:#1240e099;border-radius:50%}.home{background:#e3002b;color:#fff;border:3px solid #fff;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:16px;box-shadow:0 0 4px #000}.me{background:#1a8cff;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 8px #1a8cff44}
 #v3{position:absolute;inset:0;z-index:900;background:#8b9480}#v3[hidden]{display:none}#v3map{position:absolute;inset:0;color:#10151c}#n3{position:absolute;left:12px;bottom:34px;max-width:min(400px,calc(100% - 80px));margin:0;padding:8px 12px;border-radius:8px;background:var(--bg);font-size:14px;z-index:2}#n3:empty{display:none}#v3map .maplibregl-ctrl button{min-height:0;width:44px;height:44px;border:0;padding:0}
 .viz #draw,.viz #undo,.viz #delv,#plan[hidden],#mis[hidden]{display:none}#mlist small{display:block}#mlist strong{overflow-wrap:anywhere;line-height:1.25;display:block}
-#modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}#modes button{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:10px 12px;line-height:1.25}#modes small{line-height:1.25}#modes button[aria-pressed=true] small{color:inherit}#modes b{font-size:14px;margin-top:auto}#rcb{width:100%;display:flex;justify-content:space-between;align-items:center;font-weight:600}#rcb::after{content:"▾";font-size:20px}#rcb[aria-expanded=true]::after{transform:rotate(180deg)}#rc2 ol[hidden]{display:none}#rc2 ol{background:var(--zone);border-radius:8px;padding:10px 14px 10px 32px;margin:8px 0}
+#modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}#modes button{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:10px 12px;line-height:1.25}#modes small{line-height:1.25}#modes button[aria-pressed=true] small{color:inherit}#modes b{font-size:14px;margin-top:auto}#rcb{width:100%;display:flex;justify-content:space-between;align-items:center;font-weight:600}#rcb::after{content:"▾";font-size:20px}#rcb[aria-expanded=true]::after{transform:rotate(180deg)}#rcl[hidden]{display:none}#rcl{background:var(--zone);border-radius:8px;padding:12px 14px;margin:8px 0}#rcl h3{font-size:15px;margin:0 0 2px}#rcl ul{margin:0 0 12px;padding-left:22px}#rcl li{margin:4px 0}
 #map,#v3map{-webkit-touch-callout:none;touch-action:none}#dead{position:absolute;z-index:950;left:12px;right:12px;top:130px}#dead[hidden]{display:none}#draw.look{outline:4px solid #ffe100;outline-offset:2px}
 .num{display:flex;flex-wrap:wrap;gap:6px 10px;margin:14px 0}.num>span:first-child{flex:1 1 calc(100% - 150px)}.num>.v{flex:none}.num>button{flex:none;width:44px;padding:0;font-size:22px}.num>input[type=range]{flex:1 1 100px;width:auto}
 .v{display:flex;align-items:center;gap:6px}.v input.n{width:82px!important;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;font-size:18px}.v small{min-width:42px}
@@ -133,5 +133,5 @@ details{border-top:1px solid var(--line);padding:4px 0}summary{min-height:44px;d
 <p class="soft" id="foot"></p>
 <p class="soft" id="dg"></p><button id="dgb">Reîncarcă aplicația</button>
 </main>
-<script src="vendor/leaflet.js?v=14"></script><script src="vendor/proj4.js?v=14"></script><script src="drona.js?v=14"></script><script src="plan.js?v=14"></script><script src="kmz.js?v=14"></script><script src="view3d.js?v=14"></script><script src="citeste.js?v=14"></script><script src="app.js?v=14"></script>
+<script src="vendor/leaflet.js?v=15"></script><script src="vendor/proj4.js?v=15"></script><script src="drona.js?v=15"></script><script src="plan.js?v=15"></script><script src="kmz.js?v=15"></script><script src="view3d.js?v=15"></script><script src="citeste.js?v=15"></script><script src="app.js?v=15"></script>
 </body></html>
