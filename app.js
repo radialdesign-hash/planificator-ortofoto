@@ -1,5 +1,5 @@
 {
-const VER = 13;
+const VER = 14;
 if (window.APPV !== VER) {   // pagina și scriptul sunt din versiuni diferite (cache): o singură reîncărcare curată
   let t = 0; try { t = +sessionStorage.getItem('amestec') || 0; sessionStorage.setItem('amestec', t + 1); } catch { t = 1; }
   if (t < 1) { location.replace(location.pathname + '?r=' + Date.now()); throw Error('versiuni amestecate'); }
@@ -178,6 +178,7 @@ function setMode(iv) {
 }
 $('interval').append(...Drona.intervale.map(t => el('option', { value: t, textContent: t + ' s' }))); $('m_wp').onclick = () => setMode(false); $('m_iv').onclick = () => setMode(true);
 const misN = n => n === 1 ? 'o misiune' : n + ' misiuni', ptN = n => n >= 20 && n % 100 < 20 && n % 100 > 0 || n < 20 ? `${ro(n)} puncte` : `${ro(n)} de puncte`;
+let rcOpen = false;   // caseta „Setări dronă” rămâne cum a lăsat-o pilotul, și după recalculare
 function modeBox(p) {
   const o = C().o, iv = o.mode === 'interval', box = $('mbox'), rc = $('rc2'); box.textContent = rc.textContent = '';
   $('m_wp').setAttribute('aria-pressed', !iv); $('m_iv').setAttribute('aria-pressed', iv); const say1 = (id, q) => { $(id).lastElementChild.textContent = q?.single ? `${ptN(q.single.pts)}, ${misN(q.parts.length)}` : ''; };
@@ -192,8 +193,11 @@ function modeBox(p) {
   if (p.single.ok && p.parts.length > 1) box.append(el('p', { className: 'soft', textContent: `Punctele încap într-o singură misiune. Împărțirea în ${p.parts.length} vine de la durata maximă aleasă, ${o.maxMin} min pe baterie.` }));
   if (!iv) { rc.append(el('p', { className: 'soft', textContent: 'Pozele sunt scrise în misiune. DJI Fly le face singur, la fiecare punct.' })); return; }
   const t = bestT(p.step, p.speed); if (+o.interval > t && p.speed * t <= p.step + 1e-6) { const b = el('button', { textContent: `Pune intervalul de ${t} s` }); b.onclick = () => { o.interval = t; form(); calc(); store(); }; box.append(el('div', { className: 'msg warn' }, `La ${ro(p.speed, 1)} m/s, intervalul de ${o.interval} s este prea lung pentru suprapunerea cerută. `, el('br'), b)); }
-  rc.append(el('div', { className: 'msg warn', textContent: 'Virajele sunt corectate, dar nu sunt încă încercate în zbor. Deschide misiunea în DJI Fly: liniile trebuie să fie drepte, ca pe harta de aici. Zboară întâi misiunea de probă.' }));
-  rc.append(el('ol', {}, ...[`Pe RC 2, înainte de start, alege Foto, apoi modul „Timed” (temporizat), cu intervalul de ${o.interval} s, ${o.mp} MP, format 4:3.`, `În misiune, verifică Global Speed: ${ro(p.speed, 1)} m/s.`, 'Apasă declanșatorul cel târziu când drona ajunge la primul punct. DJI Fly nu pornește singur pozele.', `Uită-te la contor: trebuie să crească la fiecare ${o.interval} s. ${p.parts.length > 1 ? 'Fiecare misiune' : 'Misiunea'} are circa ${p.parts.map(q => q.photos).join(', ')} de poze pe traseu.`, 'Drona se oprește scurt la capetele liniilor, ca să vireze încet. Este normal să faci acolo câteva poze în plus.', 'Oprește pozele după ultima linie.'].map(x => el('li', { textContent: x }))));
+  rc.append(el('div', { className: 'msg warn', textContent: 'Viraje noi, neîncercate în zbor. Verifică în DJI Fly că liniile sunt drepte, apoi zboară proba.' }));
+  const N3 = p.parts.map(q => ro(q.photos)), b = el('button', { type: 'button', id: 'rcb', textContent: 'Setări dronă' }), ol = el('ol', { id: 'rcl' }, ...[
+    `RC 2: Foto > Timed, ${o.interval} s, ${o.mp} MP, 4:3`, `Global Speed: ${ro(p.speed, 1)} m/s`, el('strong', { textContent: 'Pornește tu pozele, până la primul punct. Nu pornesc singure.' }),
+    `Contor: +1 la ${o.interval} s, circa ${N3.length > 1 ? N3.slice(0, -1).join(', ') + ' și ' + N3.at(-1) : N3[0]} poze`, 'Opriri scurte la capete: normale', 'Oprește pozele după ultima linie'].map(x => el('li', {}, x)));
+  const sync = () => { ol.hidden = !rcOpen; b.setAttribute('aria-expanded', rcOpen); }; b.setAttribute('aria-controls', 'rcl'); b.onclick = () => { rcOpen = !rcOpen; sync(); }; sync(); rc.append(b, ol);
 }
 
 /* Timp de zbor: glisorul pe zone, etapele și viteza pentru un singur zbor */
