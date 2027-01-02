@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ortofoto">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
-<link rel="stylesheet" href="vendor/leaflet.css?v=15">
+<link rel="stylesheet" href="vendor/leaflet.css?v=16">
 <script>
 /* Diagnostic: pornește înaintea aplicației, ca să arate o eroare și când restul paginii nu merge. */
-var APPV = 15, APP_OK = false, DG = { err: '', last: '' };
+var APPV = 16, APP_OK = false, DG = { err: '', last: '' };
 DG.show = function () { var e = document.getElementById('dg'); if (e) e.textContent = 'Versiunea ' + APPV + '. Ultima atingere: ' + (DG.last || 'niciuna') + '. Erori: ' + (DG.err || 'niciuna') + '.'; };
 DG.fail = function (m) { DG.err = String(m).slice(0, 160); DG.show(); };
 DG.clean = async function () { try { for (var r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (var k of await caches.keys()) if (/^app-/.test(k)) await caches.delete(k); } catch (e) { } location.replace(location.pathname + '?r=' + Date.now()); };
@@ -51,7 +51,7 @@ details{border-top:1px solid var(--line);padding:4px 0}summary{min-height:44px;d
 #map,#v3map{-webkit-touch-callout:none;touch-action:none}#dead{position:absolute;z-index:950;left:12px;right:12px;top:130px}#dead[hidden]{display:none}#draw.look{outline:4px solid #ffe100;outline-offset:2px}
 .num{display:flex;flex-wrap:wrap;gap:6px 10px;margin:14px 0}.num>span:first-child{flex:1 1 calc(100% - 150px)}.num>.v{flex:none}.num>button{flex:none;width:44px;padding:0;font-size:22px}.num>input[type=range]{flex:1 1 100px;width:auto}
 .v{display:flex;align-items:center;gap:6px}.v input.n{width:82px!important;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;font-size:18px}.v small{min-width:42px}
-#quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}#quick label{font-size:13px;color:var(--soft)}#quick input{display:block;min-height:54px!important;font-size:24px;font-weight:700;text-align:center;padding:4px;color:var(--ink);font-variant-numeric:tabular-nums;border-width:2px!important}#quick input:disabled{opacity:.5}
+#quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}#quick label{font-size:13px;color:var(--soft)}#quick input{display:block;min-height:54px!important;font-size:24px;font-weight:700;text-align:center;padding:4px;color:var(--ink);font-variant-numeric:tabular-nums;border-width:2px!important}#quick input:disabled{opacity:.5}#quick i{display:block;font-style:normal;font-size:12px}#quick .fx input{border-color:var(--acc)}#quick .fx i{color:var(--acc);font-weight:600}#fix .msg button{margin-top:6px}
 #qn{margin:8px 0 12px;padding:10px 12px;border-radius:8px;background:var(--warnbg);font-size:15px}#qn:empty{display:none}
 .num.wide{margin-bottom:4px}.zbar{position:relative;flex:1 1 100%;padding:24px 0 22px}.zseg{display:flex;margin:0 15px;height:30px;border-radius:6px;overflow:hidden}.zseg span{display:grid;place-items:center;font-size:13px;font-weight:600;color:#10151c;white-space:nowrap;overflow:hidden}.z0{background:#5fcf80}.z1{background:#ffd43b}.z2{background:#ff7b7b}
 .zbar input[type=range]{position:absolute;left:0;top:17px;width:100%;height:44px;background:none;-webkit-appearance:none;appearance:none}.zbar input::-webkit-slider-runnable-track{background:none;height:44px}.zbar input::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:44px;border-radius:8px;border:3px solid #10151c;background:#ffffffb0;box-shadow:0 0 0 2px #fff}.zbar input::-moz-range-thumb{width:24px;height:38px;border-radius:8px;border:3px solid #10151c;background:#ffffffb0}
@@ -72,7 +72,7 @@ details{border-top:1px solid var(--line);padding:4px 0}summary{min-height:44px;d
 <p class="soft">Fișierele se citesc doar pe acest dispozitiv și nu sunt modificate.</p></section>
 <div id="plan">
 <div class="row"><input id="name" aria-label="Numele terenului" placeholder="Numele terenului" maxlength="40"></div>
-<div id="quick"></div><p id="qn" role="status"></p>
+<div id="quick"></div><p id="qn" role="status"></p><div id="fix"></div>
 <h2>Fotografiere</h2>
 <div id="modes" role="group" aria-label="Modul de fotografiere">
 <button id="m_wp" type="button"><strong>La fiecare punct</strong><small>Obiecte de arhitectură, terenuri mici</small><b></b></button>
@@ -133,5 +133,5 @@ details{border-top:1px solid var(--line);padding:4px 0}summary{min-height:44px;d
 <p class="soft" id="foot"></p>
 <p class="soft" id="dg"></p><button id="dgb">Reîncarcă aplicația</button>
 </main>
-<script src="vendor/leaflet.js?v=15"></script><script src="vendor/proj4.js?v=15"></script><script src="drona.js?v=15"></script><script src="plan.js?v=15"></script><script src="kmz.js?v=15"></script><script src="view3d.js?v=15"></script><script src="citeste.js?v=15"></script><script src="app.js?v=15"></script>
+<script src="vendor/leaflet.js?v=16"></script><script src="vendor/proj4.js?v=16"></script><script src="drona.js?v=16"></script><script src="plan.js?v=16"></script><script src="kmz.js?v=16"></script><script src="view3d.js?v=16"></script><script src="citeste.js?v=16"></script><script src="app.js?v=16"></script>
 </body></html>
