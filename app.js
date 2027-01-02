@@ -1,5 +1,5 @@
 {
-const VER = 18;
+const VER = 19;
 if (window.APPV !== VER) {   // pagina și scriptul sunt din versiuni diferite (cache): o singură reîncărcare curată
   let t = 0; try { t = +sessionStorage.getItem('amestec') || 0; sessionStorage.setItem('amestec', t + 1); } catch { t = 1; }
   if (t < 1) { location.replace(location.pathname + '?r=' + Date.now()); throw Error('versiuni amestecate'); }
@@ -219,19 +219,19 @@ const misN = n => n === 1 ? 'o misiune' : n + ' misiuni', ptN = n => n >= 20 && 
 let rcOpen = false;   // caseta „Setări dronă” rămâne cum a lăsat-o pilotul, și după recalculare
 function modeBox(p) {
   const o = C().o, iv = o.mode === 'interval', box = $('mbox'), rc = $('rc2'); box.textContent = rc.textContent = '';
-  $('m_wp').setAttribute('aria-pressed', !iv); $('m_iv').setAttribute('aria-pressed', iv); const say1 = (id, q) => { $(id).lastElementChild.textContent = q?.single ? `${ptN(q.single.pts)}, ${misN(q.parts.length)}` : ''; };
+  $('m_wp').setAttribute('aria-pressed', !iv); $('m_iv').setAttribute('aria-pressed', iv); const say1 = (id, q) => { const B = $(id), t = B.querySelector('strong').textContent, st = (n, w) => el('span', {}, el('b', { textContent: ro(n) }), w); B.lastElementChild.replaceChildren(...(q?.single ? [st(q.single.pts, 'puncte'), st(q.parts.length, q.parts.length === 1 ? 'misiune' : 'misiuni')] : [])); B.setAttribute('aria-label', q?.single ? `${t}, ${ptN(q.single.pts)}, ${misN(q.parts.length)}` : t); };
   const other = p?.single ? Plan.make(C().poly, { ...opts(), mode: iv ? o.wp || 'through' : 'interval', interval: bestT(p.step, p.speed) }, C().home, demState === 'ok' ? Dem.get : null) : null, N = Drona.puncte;
   say1('m_wp', iv ? other : p); say1('m_iv', iv ? p : other);
   if (p?.single && !p.single.ok) {
-    const x = el('div', { className: 'msg warn' }, `Traseul are ${ptN(p.single.pts)}, iar DJI Fly acceptă cel mult ${N} pe misiune. L-am împărțit în ${misN(p.parts.length)}, fiecare sub limită. `);
-    if (!iv && other?.single && other.single.pts < p.single.pts) { const b = el('button', { textContent: 'Treci la interval' }); b.onclick = () => setMode(true); x.append(`La interval ar avea ${ptN(other.single.pts)}, în ${misN(other.parts.length)}.`, el('br'), b); }
+    const x = el('div', { className: 'msg warn' }, `Peste ${N} de puncte, limita DJI Fly: împărțit în ${misN(p.parts.length)}. `);
+    if (!iv && other?.single && other.single.pts < p.single.pts) { const b = el('button', { textContent: 'Treci la interval' }); b.onclick = () => setMode(true); x.append(el('br'), b); }
     else x.append(o.follow ? 'Pentru mai puține puncte, oprește urmărirea terenului sau zboară mai sus.' : 'Pentru mai puține puncte, zboară mai sus sau scade suprapunerea.'); box.append(x);
   }
   if (!p?.single) return;
   if (p.single.ok && p.parts.length > 1) box.append(el('p', { className: 'soft', textContent: `Punctele încap într-o singură misiune. Împărțirea în ${p.parts.length} vine de la durata maximă aleasă, ${o.maxMin} min pe baterie.` }));
   if (iv) {
   const t = bestT(p.step, p.speed); if (+o.interval > t && p.speed * t <= p.step + 1e-6) { const b = el('button', { textContent: `Pune intervalul de ${t} s` }); b.onclick = () => { o.fi = false; redo(); }; box.append(el('div', { className: 'msg warn' }, `La ${ro(p.speed, 1)} m/s, intervalul de ${o.interval} s este prea lung pentru suprapunerea cerută. `, el('br'), b)); }
-  rc.append(el('div', { className: 'msg warn', textContent: 'Viraje noi, neîncercate în zbor. Verifică în DJI Fly că liniile sunt drepte, apoi zboară proba.' }));
+  rc.append(el('div', { className: 'msg warn', }, el('strong', { textContent: 'Pornești tu pozele pe RC 2.' }), ' Viraje neîncercate în zbor: verifică în DJI Fly că liniile sunt drepte, apoi zboară proba.'));
   }
   const N3 = p.parts.map(q => ro(q.photos)), nr = `circa ${N3.length > 1 ? N3.slice(0, -1).join(', ') + ' și ' + N3.at(-1) : N3[0]} poze`, K = Drona.camera, W = Drona.px[o.mp], bold = t => el('strong', { textContent: t }), lst = (t, L) => el(t, {}, ...L.map(x => el('li', {}, x)));
   const ol = el('div', { id: 'rcl' }, el('h3', { textContent: 'Cameră' }), lst('ul', [
